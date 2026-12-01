@@ -18,7 +18,7 @@ from app.robos.modelos import (
 from app.robos.valores import interpretar_valor_digitado
 from app.simulacoes import repositorio
 from app.simulacoes.bancos import ROBOS
-from app.simulacoes.tunel import SemComputador, proxy_do_vendedor
+from app.simulacoes.tunel import proxy_do_vendedor
 
 log = logging.getLogger(__name__)
 
@@ -47,11 +47,7 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
         falhar("credencial", "Credencial do banco não cadastrada")
         return
 
-    try:
-        proxy = proxy_do_vendedor(profile_id, config)
-    except SemComputador as erro:
-        falhar("computador", str(erro))
-        return
+    proxy = proxy_do_vendedor(profile_id, config)
 
     try:
         resultado = robo(

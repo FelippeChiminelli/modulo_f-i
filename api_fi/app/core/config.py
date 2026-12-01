@@ -49,9 +49,6 @@ class ConfigWorker(ConfigBase):
     WORKER_NAVEGADOR_VISIVEL: bool = False
     # Prints de falha contêm dados do cliente; vazio desliga.
     WORKER_PASTA_CAPTURAS: str = ".capturas"
-    # Os bancos bloqueiam IP de data center: em produção o robô só sai pelo computador da loja.
-    # Em dev, false simula direto pela internet desta máquina.
-    WORKER_EXIGIR_TUNEL: bool = True
     # Onde o gateway SSH expõe as portas dos túneis (mesma máquina/container do worker).
     WORKER_HOST_TUNEL: str = "127.0.0.1"
 

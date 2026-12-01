@@ -1,32 +1,42 @@
-"""Escolhe por onde o robô sai para a internet: o túnel do computador da loja do vendedor."""
+"""Escolhe por onde o robô sai para a internet: o túnel do computador da loja do vendedor
+quando ele está aberto; a internet do servidor quando não está."""
 
-from datetime import datetime, timedelta, timezone
+import logging
+import socket
 
 from app.core.config import ConfigWorker
 from app.simulacoes import repositorio
 
-# Mesmo limite do CRM: o agente manda sinal a cada minuto.
-LIMITE_SEM_SINAL = timedelta(minutes=3)
+log = logging.getLogger(__name__)
 
-SEM_COMPUTADOR = "Nenhum computador da loja conectado ao Aucta"
-COMPUTADOR_DESLIGADO = "O computador da loja está desligado ou sem internet"
+TEMPO_TESTE_PORTA = 2.0
 
-
-class SemComputador(Exception):
-    pass
+SEM_COMPUTADOR = "nenhum computador conectado"
+TUNEL_FECHADO = "túnel fechado"
 
 
 def proxy_do_vendedor(profile_id: str, config: ConfigWorker) -> str | None:
-    """Endereço SOCKS do túnel do vendedor; None quando o túnel não é exigido (dev)."""
-    if not config.WORKER_EXIGIR_TUNEL:
-        return None
-
+    """Endereço SOCKS do túnel aberto do vendedor; None = sair pelo servidor."""
     dispositivo = repositorio.obter_dispositivo_ativo(profile_id)
     if not dispositivo:
-        raise SemComputador(SEM_COMPUTADOR)
+        return _pelo_servidor(profile_id, SEM_COMPUTADOR)
 
-    sinal = dispositivo["ultimo_sinal_em"]
-    if not sinal or datetime.now(timezone.utc) - datetime.fromisoformat(sinal) > LIMITE_SEM_SINAL:
-        raise SemComputador(COMPUTADOR_DESLIGADO)
+    host, porta = config.WORKER_HOST_TUNEL, dispositivo["porta_tunel"]
+    if not porta_aberta(host, porta):
+        return _pelo_servidor(profile_id, TUNEL_FECHADO)
 
-    return f"{config.WORKER_HOST_TUNEL}:{dispositivo['porta_tunel']}"
+    return f"{host}:{porta}"
+
+
+def porta_aberta(host: str, porta: int) -> bool:
+    """O gateway só escuta a porta do dispositivo enquanto o túnel dele está ativo."""
+    try:
+        with socket.create_connection((host, porta), timeout=TEMPO_TESTE_PORTA):
+            return True
+    except OSError:
+        return False
+
+
+def _pelo_servidor(profile_id: str, motivo: str) -> None:
+    log.info("Vendedor %s sem túnel (%s); simulando pela internet do servidor", profile_id, motivo)
+    return None

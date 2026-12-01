@@ -29,7 +29,6 @@ services:
       target: worker
     env_file: .env
     environment:
-      WORKER_EXIGIR_TUNEL: "true"
       WORKER_HOST_TUNEL: 127.0.0.1
       # Prints de falha têm dados de clientes; desligados no servidor.
       WORKER_PASTA_CAPTURAS: ""

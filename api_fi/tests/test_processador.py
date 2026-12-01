@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -23,17 +22,16 @@ SIMULACAO = {
 }
 
 
-def _dispositivo(minutos_sem_sinal: float = 0) -> dict:
-    sinal = datetime.now(timezone.utc) - timedelta(minutes=minutos_sem_sinal)
-    return {"porta_tunel": 20001, "ultimo_sinal_em": sinal.isoformat()}
+DISPOSITIVO = {"porta_tunel": 20001, "ultimo_sinal_em": None}
 
 
 @pytest.fixture
 def chamadas(monkeypatch):
     registro: dict[str, list] = {"finalizar": [], "credencial": []}
     monkeypatch.setattr(
-        processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: _dispositivo()
+        processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: DISPOSITIVO
     )
+    monkeypatch.setattr(tunel, "porta_aberta", lambda host, porta: True)
     monkeypatch.setattr(
         processador.repositorio,
         "obter_credencial",
@@ -58,8 +56,8 @@ def _com_robo(monkeypatch, robo):
     monkeypatch.setitem(processador.ROBOS, "655", robo)
 
 
-def _config(exigir_tunel: bool = True) -> ConfigWorker:
-    return ConfigWorker(WORKER_PASTA_CAPTURAS="", WORKER_EXIGIR_TUNEL=exigir_tunel)
+def _config() -> ConfigWorker:
+    return ConfigWorker(WORKER_PASTA_CAPTURAS="")
 
 
 def test_monta_pedido_normalizando_cpf_placa_e_valor():
@@ -144,25 +142,12 @@ def test_robo_sai_pelo_tunel_do_vendedor(monkeypatch, chamadas):
     assert proxies == ["127.0.0.1:20001"]
 
 
-def test_sem_tunel_exigido_robo_sai_direto(monkeypatch, chamadas):
-    proxies: list = []
-    _com_robo(monkeypatch, _robo_que_guarda_proxy(proxies))
-    processador.processar(SIMULACAO, _config(exigir_tunel=False))
-    assert proxies == [None]
-
-
-@pytest.mark.parametrize(
-    ("dispositivo", "mensagem"),
-    [
-        (None, tunel.SEM_COMPUTADOR),
-        (_dispositivo(minutos_sem_sinal=5), tunel.COMPUTADOR_DESLIGADO),
-        ({"porta_tunel": 20001, "ultimo_sinal_em": None}, tunel.COMPUTADOR_DESLIGADO),
-    ],
-)
-def test_sem_computador_conectado_nao_chama_o_robo(monkeypatch, chamadas, dispositivo, mensagem):
+@pytest.mark.parametrize("dispositivo", [None, DISPOSITIVO])
+def test_sem_tunel_aberto_robo_sai_pelo_servidor(monkeypatch, chamadas, dispositivo):
     proxies: list = []
     _com_robo(monkeypatch, _robo_que_guarda_proxy(proxies))
     monkeypatch.setattr(processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: dispositivo)
+    monkeypatch.setattr(tunel, "porta_aberta", lambda host, porta: False)
     processador.processar(SIMULACAO, _config())
-    assert proxies == []
-    assert chamadas["finalizar"] == [("erro", None, mensagem, "computador")]
+    assert proxies == [None]
+    assert chamadas["finalizar"][0][0] == "concluida"
