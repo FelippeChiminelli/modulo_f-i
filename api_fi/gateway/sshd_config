@@ -1,0 +1,26 @@
+Port 2222
+HostKey /etc/ssh/chaves_host/ssh_host_ed25519_key
+
+AllowUsers tunel
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+PubkeyAcceptedAlgorithms ssh-ed25519
+
+AuthorizedKeysFile none
+AuthorizedKeysCommand /usr/local/bin/chaves_autorizadas.sh %f
+AuthorizedKeysCommandUser nobody
+
+# Só túnel reverso; o agente não pode alcançar nada a partir do gateway.
+AllowTcpForwarding remote
+GatewayPorts no
+PermitTTY no
+PermitTunnel no
+X11Forwarding no
+AllowAgentForwarding no
+ForceCommand /bin/false
+
+ClientAliveInterval 30
+ClientAliveCountMax 3
+LogLevel VERBOSE

@@ -1,0 +1,24 @@
+from pathlib import Path
+from typing import Protocol
+
+from app.robos.bv import robo as robo_bv
+from app.robos.modelos import PedidoSimulacao, ResultadoSimulacao
+
+
+class Robo(Protocol):
+    def __call__(
+        self,
+        pedido: PedidoSimulacao,
+        usuario: str,
+        senha: str,
+        proxy_socks: str | None = None,
+        visivel: bool = False,
+        pasta_capturas: Path | None = None,
+        canal: str | None = None,
+    ) -> ResultadoSimulacao: ...
+
+
+# Código do banco em fi_bancos -> robô que simula no portal dele.
+ROBOS: dict[str, Robo] = {
+    "655": robo_bv.simular,
+}

@@ -1,0 +1,8 @@
+# Repositório modulo_f-i: só a API do F&I e o agente da loja. As demais pastas
+# (crm, api_crm, api_admin...) têm repositórios próprios.
+/*
+!/.gitignore
+!/api_fi/
+!/aucta_agente/
+
+.DS_Store

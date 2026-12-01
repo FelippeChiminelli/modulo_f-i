@@ -1,0 +1,84 @@
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class PedidoSimulacao(BaseModel):
+    cpf: str
+    placa: str
+    valor_veiculo: Decimal
+    entrada: Decimal | None = None
+    uf_licenciamento: str | None = None
+    faixa_km: str | None = None
+    versao: str | None = None
+
+
+class OpcaoParcela(BaseModel):
+    prazo: int
+    valor: Decimal
+    situacao: Literal["aprovado", "avaliar", "desconhecida"]
+
+
+class Seguro(BaseModel):
+    nome: str
+    parcela_mensal: Decimal
+    total: Decimal
+
+
+class Tarifa(BaseModel):
+    nome: str
+    valor: Decimal
+
+
+class ResultadoSimulacao(BaseModel):
+    status: Literal["aprovado", "reprovado"]
+    mensagem: str | None = None
+    veiculo: str | None = None
+    valor_veiculo: Decimal | None = None
+    entrada: Decimal | None = None
+    entrada_minima: Decimal | None = None
+    entrada_maxima: Decimal | None = None
+    valor_liberado: Decimal | None = None
+    valor_financiado: Decimal | None = None
+    prazo_selecionado: int | None = None
+    parcelas: list[OpcaoParcela] = Field(default_factory=list)
+    taxa_mensal: Decimal | None = None
+    taxa_anual: Decimal | None = None
+    cet_mensal: Decimal | None = None
+    cet_anual: Decimal | None = None
+    seguros: list[Seguro] = Field(default_factory=list)
+    tarifas: list[Tarifa] = Field(default_factory=list)
+    primeiro_vencimento: str | None = None
+    tabela_comercial: str | None = None
+    retorno: str | None = None
+
+
+class ErroRobo(Exception):
+    """Falha que impede o robô de concluir a simulação.
+
+    mensagem_banco guarda o aviso que o portal mostrou na tela, quando houver; é o texto
+    que o vendedor vê em destaque, no lugar da nossa descrição.
+    """
+
+    mensagem_banco: str | None = None
+
+
+class CredencialInvalida(ErroRobo):
+    pass
+
+
+class PortalIndisponivel(ErroRobo):
+    pass
+
+
+class ForaDoHorario(ErroRobo):
+    """O banco só aceita login em horário comercial; a simulação deve ser reagendada."""
+
+
+class VersaoAmbigua(ErroRobo):
+    """A placa trouxe mais de uma versão; o vendedor precisa escolher."""
+
+    def __init__(self, opcoes: list[str]):
+        super().__init__(f"{len(opcoes)} versões encontradas para a placa")
+        self.opcoes = opcoes

@@ -1,0 +1,168 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from app.core.config import ConfigWorker
+from app.robos.modelos import (
+    CredencialInvalida,
+    ErroRobo,
+    ForaDoHorario,
+    ResultadoSimulacao,
+    VersaoAmbigua,
+)
+from app.simulacoes import processador, tunel
+
+SIMULACAO = {
+    "id": "sim-1",
+    "banco": "655",
+    "profile_id": "vendedor-1",
+    "entrada": {
+        "negociacao": {"cpf": "000.000.000-00", "placa": "abc-1d23", "valor_veiculo": "75.900,00"}
+    },
+}
+
+
+def _dispositivo(minutos_sem_sinal: float = 0) -> dict:
+    sinal = datetime.now(timezone.utc) - timedelta(minutes=minutos_sem_sinal)
+    return {"porta_tunel": 20001, "ultimo_sinal_em": sinal.isoformat()}
+
+
+@pytest.fixture
+def chamadas(monkeypatch):
+    registro: dict[str, list] = {"finalizar": [], "credencial": []}
+    monkeypatch.setattr(
+        processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: _dispositivo()
+    )
+    monkeypatch.setattr(
+        processador.repositorio,
+        "obter_credencial",
+        lambda profile_id, banco: {"usuario": "loja", "senha": "segredo"},
+    )
+    monkeypatch.setattr(
+        processador.repositorio,
+        "finalizar_simulacao",
+        lambda simulacao_id, status, resultado=None, erro=None, erro_tipo=None: registro[
+            "finalizar"
+        ].append((status, resultado, erro, erro_tipo)),
+    )
+    monkeypatch.setattr(
+        processador.repositorio,
+        "marcar_credencial",
+        lambda profile_id, banco, status: registro["credencial"].append(status),
+    )
+    return registro
+
+
+def _com_robo(monkeypatch, robo):
+    monkeypatch.setitem(processador.ROBOS, "655", robo)
+
+
+def _config(exigir_tunel: bool = True) -> ConfigWorker:
+    return ConfigWorker(WORKER_PASTA_CAPTURAS="", WORKER_EXIGIR_TUNEL=exigir_tunel)
+
+
+def test_monta_pedido_normalizando_cpf_placa_e_valor():
+    pedido = processador.montar_pedido(SIMULACAO["entrada"])
+    assert (pedido.cpf, pedido.placa, pedido.valor_veiculo) == ("00000000000", "ABC1D23", Decimal("75900"))
+
+
+def test_simulacao_aprovada_grava_resultado_e_valida_credencial(monkeypatch, chamadas):
+    _com_robo(monkeypatch, lambda *args: ResultadoSimulacao(status="aprovado", taxa_mensal=Decimal("2.15")))
+    processador.processar(SIMULACAO, _config())
+    status, resultado, _, _ = chamadas["finalizar"][0]
+    assert status == "concluida" and resultado["taxa_mensal"] == "2.15"
+    assert chamadas["credencial"] == ["valida"]
+
+
+def test_versao_ambigua_aguarda_escolha_do_vendedor(monkeypatch, chamadas):
+    def robo(*args):
+        raise VersaoAmbigua(["Básico", "Completo"])
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["finalizar"] == [("aguardando_versao", {"opcoes_versao": ["Básico", "Completo"]}, None, None)]
+
+
+def test_login_recusado_invalida_a_credencial(monkeypatch, chamadas):
+    def robo(*args):
+        raise CredencialInvalida("Usuário ou senha inválidos")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["credencial"] == ["invalida"]
+    assert chamadas["finalizar"][0][0::3] == ("erro", "credencial")
+
+
+def test_fora_do_horario_nao_invalida_a_credencial(monkeypatch, chamadas):
+    def robo(*args):
+        raise ForaDoHorario("Fora do horário comercial")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["credencial"] == []
+    assert chamadas["finalizar"] == [("erro", None, "Fora do horário comercial", "fora_do_horario")]
+
+
+def test_falha_inesperada_nao_vaza_detalhes(monkeypatch, chamadas):
+    def robo(*args):
+        raise RuntimeError("stack interno")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["finalizar"] == [("erro", None, processador.ERRO_INESPERADO, "inesperado")]
+
+
+def test_banco_sem_robo(chamadas):
+    processador.processar({**SIMULACAO, "banco": "999"}, _config())
+    assert chamadas["finalizar"][0][2] == "Banco ainda não disponível no Aucta"
+
+
+def test_mensagem_mostrada_pelo_banco_tem_prioridade(monkeypatch, chamadas):
+    def robo(*args):
+        erro = ErroRobo("O BV não liberou o veículo após a pré-análise")
+        erro.mensagem_banco = "CPF com restrição para esta operação"
+        raise erro
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["finalizar"] == [("erro", None, "CPF com restrição para esta operação", "dados")]
+
+
+def _robo_que_guarda_proxy(proxies: list):
+    def robo(pedido, usuario, senha, proxy_socks, *args):
+        proxies.append(proxy_socks)
+        return ResultadoSimulacao(status="aprovado")
+
+    return robo
+
+
+def test_robo_sai_pelo_tunel_do_vendedor(monkeypatch, chamadas):
+    proxies: list = []
+    _com_robo(monkeypatch, _robo_que_guarda_proxy(proxies))
+    processador.processar(SIMULACAO, _config())
+    assert proxies == ["127.0.0.1:20001"]
+
+
+def test_sem_tunel_exigido_robo_sai_direto(monkeypatch, chamadas):
+    proxies: list = []
+    _com_robo(monkeypatch, _robo_que_guarda_proxy(proxies))
+    processador.processar(SIMULACAO, _config(exigir_tunel=False))
+    assert proxies == [None]
+
+
+@pytest.mark.parametrize(
+    ("dispositivo", "mensagem"),
+    [
+        (None, tunel.SEM_COMPUTADOR),
+        (_dispositivo(minutos_sem_sinal=5), tunel.COMPUTADOR_DESLIGADO),
+        ({"porta_tunel": 20001, "ultimo_sinal_em": None}, tunel.COMPUTADOR_DESLIGADO),
+    ],
+)
+def test_sem_computador_conectado_nao_chama_o_robo(monkeypatch, chamadas, dispositivo, mensagem):
+    proxies: list = []
+    _com_robo(monkeypatch, _robo_que_guarda_proxy(proxies))
+    monkeypatch.setattr(processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: dispositivo)
+    processador.processar(SIMULACAO, _config())
+    assert proxies == []
+    assert chamadas["finalizar"] == [("erro", None, mensagem, "computador")]

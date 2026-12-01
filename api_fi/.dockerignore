@@ -1,0 +1,7 @@
+.env
+.venv/
+.capturas/
+.pytest_cache/
+**/__pycache__/
+gateway/chaves_host/
+tests/

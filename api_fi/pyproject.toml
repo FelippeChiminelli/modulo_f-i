@@ -1,0 +1,25 @@
+[project]
+name = "api-fi"
+version = "0.1.0"
+description = "Serviço de F&I do Aucta: pareamento dos agentes, túnel e simulações nos bancos"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]",
+    "uvicorn[standard]",
+    "supabase",
+    "pydantic-settings",
+]
+
+[project.optional-dependencies]
+robo = [
+    "playwright",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

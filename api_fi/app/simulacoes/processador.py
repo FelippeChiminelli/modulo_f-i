@@ -1,0 +1,107 @@
+"""Roda uma simulação reservada da fila e grava o desfecho em fi_simulacoes."""
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.core.config import ConfigWorker
+from app.robos.modelos import (
+    CredencialInvalida,
+    ErroRobo,
+    ForaDoHorario,
+    PedidoSimulacao,
+    PortalIndisponivel,
+    VersaoAmbigua,
+)
+from app.robos.valores import interpretar_valor_digitado
+from app.simulacoes import repositorio
+from app.simulacoes.bancos import ROBOS
+from app.simulacoes.tunel import SemComputador, proxy_do_vendedor
+
+log = logging.getLogger(__name__)
+
+ERRO_INESPERADO = "Falha inesperada ao simular neste banco. Tente novamente em instantes."
+
+
+def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
+    simulacao_id, banco, profile_id = simulacao["id"], simulacao["banco"], simulacao["profile_id"]
+
+    def falhar(tipo: str, mensagem: str) -> None:
+        repositorio.finalizar_simulacao(simulacao_id, "erro", erro=mensagem, erro_tipo=tipo)
+
+    robo = ROBOS.get(banco)
+    if robo is None:
+        falhar("portal", "Banco ainda não disponível no Aucta")
+        return
+
+    try:
+        pedido = montar_pedido(simulacao["entrada"])
+    except (ValidationError, ValueError, KeyError):
+        falhar("dados", "Dados da simulação incompletos")
+        return
+
+    credencial = repositorio.obter_credencial(profile_id, banco)
+    if credencial is None:
+        falhar("credencial", "Credencial do banco não cadastrada")
+        return
+
+    try:
+        proxy = proxy_do_vendedor(profile_id, config)
+    except SemComputador as erro:
+        falhar("computador", str(erro))
+        return
+
+    try:
+        resultado = robo(
+            pedido,
+            credencial["usuario"],
+            credencial["senha"],
+            proxy,
+            config.WORKER_NAVEGADOR_VISIVEL,
+            Path(config.WORKER_PASTA_CAPTURAS) if config.WORKER_PASTA_CAPTURAS else None,
+            config.WORKER_CANAL_NAVEGADOR,
+        )
+    except VersaoAmbigua as erro:
+        repositorio.marcar_credencial(profile_id, banco, "valida")
+        repositorio.finalizar_simulacao(
+            simulacao_id, "aguardando_versao", resultado={"opcoes_versao": erro.opcoes}
+        )
+        return
+    except ErroRobo as erro:
+        if isinstance(erro, CredencialInvalida):
+            repositorio.marcar_credencial(profile_id, banco, "invalida")
+        falhar(tipo_do_erro(erro), erro.mensagem_banco or str(erro))
+        return
+    except Exception:
+        log.exception("Simulação %s falhou no banco %s", simulacao_id, banco)
+        falhar("inesperado", ERRO_INESPERADO)
+        return
+
+    repositorio.marcar_credencial(profile_id, banco, "valida")
+    repositorio.finalizar_simulacao(simulacao_id, "concluida", resultado=resultado.model_dump(mode="json"))
+
+
+def tipo_do_erro(erro: ErroRobo) -> str:
+    if isinstance(erro, CredencialInvalida):
+        return "credencial"
+    if isinstance(erro, ForaDoHorario):
+        return "fora_do_horario"
+    if isinstance(erro, PortalIndisponivel):
+        return "portal"
+    return "dados"
+
+
+def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
+    negociacao = entrada["negociacao"]
+    valor_entrada = negociacao.get("entrada")
+    return PedidoSimulacao(
+        cpf="".join(c for c in str(negociacao["cpf"]) if c.isdigit()),
+        placa=str(negociacao["placa"]).replace("-", "").strip().upper(),
+        valor_veiculo=interpretar_valor_digitado(str(negociacao["valor_veiculo"])),
+        entrada=interpretar_valor_digitado(str(valor_entrada)) if valor_entrada else None,
+        uf_licenciamento=negociacao.get("uf_licenciamento") or None,
+        faixa_km=negociacao.get("faixa_km") or None,
+        versao=negociacao.get("versao") or None,
+    )

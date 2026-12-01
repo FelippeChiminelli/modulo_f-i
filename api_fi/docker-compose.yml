@@ -1,0 +1,44 @@
+services:
+  api_fi:
+    build:
+      context: .
+      target: api
+    env_file: .env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  gateway:
+    build: ./gateway
+    environment:
+      API_FI_URL: http://api_fi:8000
+      INTERNO_TOKEN: ${INTERNO_TOKEN}
+    volumes:
+      - ./gateway/chaves_host:/etc/ssh/chaves_host
+    ports:
+      - "2222:2222"
+    depends_on:
+      - api_fi
+    restart: unless-stopped
+
+  # Usa a rede do gateway: as portas dos túneis abertas pelo sshd em 127.0.0.1 ficam
+  # visíveis para o robô no mesmo endereço.
+  worker:
+    build:
+      context: .
+      target: worker
+    env_file: .env
+    environment:
+      WORKER_EXIGIR_TUNEL: "true"
+      WORKER_HOST_TUNEL: 127.0.0.1
+      # Prints de falha têm dados de clientes; desligados no servidor.
+      WORKER_PASTA_CAPTURAS: ""
+    network_mode: service:gateway
+    # Chrome usa /dev/shm; o padrão de 64 MB do Docker trava páginas pesadas.
+    shm_size: 1gb
+    # SIGINT faz o worker terminar as simulações em andamento antes de sair.
+    stop_signal: SIGINT
+    stop_grace_period: 3m
+    depends_on:
+      - gateway
+    restart: unless-stopped
