@@ -3,18 +3,23 @@
 Para antes de "Enviar proposta".
 """
 
+import logging
 import re
 from decimal import Decimal
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Locator, Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos.itau import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
+from app.robos.tela import aviso_visivel
 from app.robos.valores import digitos_centavos, formatar_reais
 
+log = logging.getLogger(__name__)
+
 ATRASO_MS = 40
-ESPERA_VERSAO_MS = 20_000
+ESPERA_VERSAO_MS = 30_000
 
 
 def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -31,10 +36,22 @@ def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 def _escolher_versao(pagina: Page, versao_pedida: str | None) -> None:
     radios = pagina.locator(s.VERSAO)
+    valor = pagina.locator(s.VALOR).first
+    aviso = pagina.locator(", ".join(s.AVISOS_VEICULO))
     try:
-        radios.first.wait_for(timeout=ESPERA_VERSAO_MS)
+        radios.first.or_(valor).or_(aviso.first).wait_for(timeout=ESPERA_VERSAO_MS)
     except TempoEsgotado as erro:
+        log.warning("Itaú sem versões após buscar a placa; elementos na tela: %s", _elementos_da_tela(pagina))
         raise ErroRobo("A placa não trouxe versões no Itaú") from erro
+
+    if radios.count() == 0:
+        mensagem = aviso_visivel(pagina, s.AVISOS_VEICULO)
+        if mensagem:
+            falha = ErroRobo("O Itaú não encontrou o veículo pela placa")
+            falha.mensagem_banco = mensagem
+            raise falha
+        # Placa com uma única versão: o portal já preenche e libera o valor do veículo.
+        return
 
     rotulos = _rotulos(radios)
     indice = _indice(rotulos, versao_pedida)
@@ -42,6 +59,23 @@ def _escolher_versao(pagina: Page, versao_pedida: str | None) -> None:
         raise VersaoAmbigua(rotulos)
     radios.nth(indice).click()
     pagina.locator(s.VALOR).first.wait_for()
+
+
+def _elementos_da_tela(pagina: Page) -> dict[str, list[str]]:
+    """Atributos data-cy e formcontrolname presentes, para ajustar seletores pelo log.
+
+    Só nomes de atributos do portal: nenhum dado do cliente vai para o log.
+    """
+    try:
+        return pagina.evaluate(
+            """() => ({
+                data_cy: [...new Set([...document.querySelectorAll('[data-cy]')].map(e => e.dataset.cy))],
+                formcontrolname: [...new Set([...document.querySelectorAll('[formcontrolname]')]
+                    .map(e => e.tagName.toLowerCase() + ':' + e.getAttribute('formcontrolname')))],
+            })"""
+        )
+    except ErroPlaywright:
+        return {}
 
 
 def _rotulos(radios: Locator) -> list[str]:

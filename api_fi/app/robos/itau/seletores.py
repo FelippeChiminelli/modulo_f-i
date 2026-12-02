@@ -18,6 +18,16 @@ USADO = "[data-cy='used-car']"
 PLACA = "[data-cy='vehicle-identification']"
 BOTAO_BUSCAR = "Buscar veículo"
 VERSAO = "[formcontrolname='vehicle']"
+# Mensagens que o portal mostra quando a busca da placa falha (placa não encontrada, serviço fora).
+AVISOS_VEICULO = (
+    "[role='alert']",
+    "mat-error",
+    "mat-snack-bar-container",
+    "[class*='ids-alert']",
+    "[class*='ids-toast']",
+    "[class*='ids-feedback']",
+    "[class*='error-message']",
+)
 VALOR = "[data-cy='vehicle-value']"
 ENTRADA = "[data-cy='entry-value']"
 BOTAO_SIMULAR = "[data-cy='create-simulation-button']"

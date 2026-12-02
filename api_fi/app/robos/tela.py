@@ -27,7 +27,10 @@ def salvar_captura(pagina: Page, pasta: Path | None, prefixo: str) -> None:
     if pasta is None:
         return
     pasta.mkdir(parents=True, exist_ok=True)
+    nome = f"{prefixo}-{datetime.now():%Y%m%d-%H%M%S}"
     try:
-        pagina.screenshot(path=pasta / f"{prefixo}-{datetime.now():%Y%m%d-%H%M%S}.png")
+        pagina.screenshot(path=pasta / f"{nome}.png", full_page=True)
+        # O HTML mostra os seletores reais da tela, para ajustar o robô quando o portal muda.
+        (pasta / f"{nome}.html").write_text(pagina.content(), encoding="utf-8")
     except ErroPlaywright:
         pass

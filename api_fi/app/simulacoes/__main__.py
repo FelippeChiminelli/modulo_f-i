@@ -11,7 +11,7 @@ import time
 
 from app.core.config import ConfigWorker, get_config_worker
 from app.simulacoes import repositorio
-from app.simulacoes.processador import processar
+from app.simulacoes.processador import ERRO_INESPERADO, processar
 
 log = logging.getLogger("app.simulacoes")
 
@@ -69,7 +69,7 @@ def _laco(config: ConfigWorker, parar: threading.Event, worker_id: str) -> None:
             log.exception("Falha ao gravar o desfecho da simulação %s", simulacao["id"])
             try:
                 repositorio.finalizar_simulacao(
-                    simulacao["id"], "erro", erro=processador.ERRO_INESPERADO, erro_tipo="inesperado"
+                    simulacao["id"], "erro", erro=ERRO_INESPERADO, erro_tipo="inesperado"
                 )
             except Exception:
                 log.exception("Não foi possível gravar o erro da simulação %s", simulacao["id"])
