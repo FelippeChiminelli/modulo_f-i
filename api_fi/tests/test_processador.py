@@ -111,6 +111,15 @@ def test_falha_inesperada_nao_vaza_detalhes(monkeypatch, chamadas):
     assert chamadas["finalizar"] == [("erro", None, processador.ERRO_INESPERADO, "inesperado")]
 
 
+def test_queda_ao_ler_credencial_grava_erro(monkeypatch, chamadas):
+    def falha(profile_id, banco):
+        raise RuntimeError("Server disconnected")
+
+    monkeypatch.setattr(processador.repositorio, "obter_credencial", falha)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["finalizar"] == [("erro", None, processador.ERRO_INESPERADO, "inesperado")]
+
+
 def test_banco_sem_robo(chamadas):
     processador.processar({**SIMULACAO, "banco": "999"}, _config())
     assert chamadas["finalizar"][0][2] == "Banco ainda não disponível no Aucta"

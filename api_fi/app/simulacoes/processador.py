@@ -42,12 +42,16 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
         falhar("dados", "Dados da simulação incompletos")
         return
 
-    credencial = repositorio.obter_credencial(profile_id, banco)
+    try:
+        credencial = repositorio.obter_credencial(profile_id, banco)
+        proxy = proxy_do_vendedor(profile_id, config)
+    except Exception:
+        log.exception("Falha ao preparar a simulação %s no banco %s", simulacao_id, banco)
+        falhar("inesperado", ERRO_INESPERADO)
+        return
     if credencial is None:
         falhar("credencial", "Credencial do banco não cadastrada")
         return
-
-    proxy = proxy_do_vendedor(profile_id, config)
 
     try:
         resultado = robo(

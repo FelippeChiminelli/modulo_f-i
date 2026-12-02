@@ -27,14 +27,29 @@ def main() -> None:
     for thread in threads:
         thread.start()
     log.info("Worker de simulações iniciado com %d threads", len(threads))
+    proxima_varredura = 0.0
     try:
         while any(thread.is_alive() for thread in threads):
+            agora = time.monotonic()
+            if agora >= proxima_varredura:
+                _encerrar_travadas(config)
+                proxima_varredura = agora + 15
             time.sleep(1)
     except KeyboardInterrupt:
         log.info("Encerrando após as simulações em andamento")
         parar.set()
         for thread in threads:
             thread.join()
+
+
+def _encerrar_travadas(config: ConfigWorker) -> None:
+    try:
+        encerradas = repositorio.expirar_travadas(config.WORKER_LIMITE_SEGUNDOS)
+    except Exception:
+        log.exception("Falha ao encerrar simulações travadas")
+        return
+    if encerradas:
+        log.info("%d simulação(ões) encerrada(s) por tempo esgotado", encerradas)
 
 
 def _laco(config: ConfigWorker, parar: threading.Event, worker_id: str) -> None:
@@ -52,6 +67,12 @@ def _laco(config: ConfigWorker, parar: threading.Event, worker_id: str) -> None:
             processar(simulacao, config)
         except Exception:
             log.exception("Falha ao gravar o desfecho da simulação %s", simulacao["id"])
+            try:
+                repositorio.finalizar_simulacao(
+                    simulacao["id"], "erro", erro=processador.ERRO_INESPERADO, erro_tipo="inesperado"
+                )
+            except Exception:
+                log.exception("Não foi possível gravar o erro da simulação %s", simulacao["id"])
 
 
 if __name__ == "__main__":

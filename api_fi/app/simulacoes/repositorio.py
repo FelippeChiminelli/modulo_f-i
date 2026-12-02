@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.core.supabase_client import get_supabase
@@ -52,6 +52,27 @@ def finalizar_simulacao(
         .eq("status", "processando")
         .execute()
     )
+
+
+def expirar_travadas(limite_segundos: int) -> int:
+    """Encerra simulações cujo navegador passou do limite e não devolveu resultado."""
+    limite = (datetime.now(timezone.utc) - timedelta(seconds=limite_segundos)).isoformat()
+    resultado = (
+        get_supabase()
+        .table("fi_simulacoes")
+        .update(
+            {
+                "status": "erro",
+                "erro": "O banco não respondeu a tempo.",
+                "erro_tipo": "portal",
+                "concluido_em": _agora(),
+            }
+        )
+        .eq("status", "processando")
+        .lt("iniciado_em", limite)
+        .execute()
+    )
+    return len(resultado.data or [])
 
 
 def marcar_credencial(profile_id: str, banco: str, status: str) -> None:
