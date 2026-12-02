@@ -61,12 +61,11 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         return
 
     quadro = pagina.frame_locator(s.FRAME_LOGIN)
-    _digitar_no_login(quadro.locator(s.USUARIO), usuario)
-    _digitar_no_login(quadro.locator(s.SENHA), senha)
-    quadro.locator(s.SENHA).press("Enter")
+    quadro.locator(s.USUARIO).fill(usuario)
+    quadro.locator(s.SENHA).fill(senha)
+    quadro.locator(s.BOTAO_ENTRAR).click()
     if _esperar_simulador(pagina):
         return
-    # O callback às vezes fica no iframe com a sessão já gravada na home.
     try:
         pagina.goto(s.URL_INICIO)
     except ErroPlaywright as erro:
@@ -167,11 +166,6 @@ def _esperar_simulador(pagina: Page, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
         return True
     except TempoEsgotado:
         return False
-
-
-def _digitar_no_login(campo, texto: str) -> None:
-    campo.click()
-    campo.press_sequentially(texto, delay=40)
 
 
 def _recusa_login(pagina: Page) -> Exception:

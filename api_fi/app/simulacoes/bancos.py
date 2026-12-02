@@ -3,6 +3,7 @@ from typing import Protocol
 
 from app.robos.bv import robo as robo_bv
 from app.robos.itau import robo as robo_itau
+from app.robos.santander import robo as robo_santander
 from app.robos.modelos import PedidoSimulacao, ResultadoSimulacao
 
 
@@ -23,4 +24,5 @@ class Robo(Protocol):
 ROBOS: dict[str, Robo] = {
     "655": robo_bv.simular,
     "341": robo_itau.simular,
+    "033": robo_santander.simular,
 }

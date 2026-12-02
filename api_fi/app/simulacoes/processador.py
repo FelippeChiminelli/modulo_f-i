@@ -45,6 +45,7 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
     try:
         credencial = repositorio.obter_credencial(profile_id, banco)
         proxy = proxy_do_vendedor(profile_id, config)
+        pedido.empresa = repositorio.obter_nome_empresa(simulacao.get("empresa_id"))
     except Exception:
         log.exception("Falha ao preparar a simulação %s no banco %s", simulacao_id, banco)
         falhar("inesperado", ERRO_INESPERADO)
@@ -100,6 +101,7 @@ def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
         cpf="".join(c for c in str(negociacao["cpf"]) if c.isdigit()),
         placa=str(negociacao["placa"]).replace("-", "").strip().upper(),
         valor_veiculo=interpretar_valor_digitado(str(negociacao["valor_veiculo"])),
+        data_nascimento=negociacao.get("data_nascimento") or None,
         entrada=interpretar_valor_digitado(str(valor_entrada)) if valor_entrada else None,
         uf_licenciamento=negociacao.get("uf_licenciamento") or None,
         faixa_km=negociacao.get("faixa_km") or None,

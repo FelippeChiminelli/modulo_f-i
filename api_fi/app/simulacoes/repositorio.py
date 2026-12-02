@@ -20,6 +20,15 @@ def obter_credencial(profile_id: str, banco: str) -> Registro | None:
     return resultado.data[0] if resultado.data else None
 
 
+def obter_nome_empresa(empresa_id: str | None) -> str | None:
+    if not empresa_id:
+        return None
+    resultado = (
+        get_supabase().table("empresas").select("nome").eq("id", empresa_id).limit(1).execute()
+    )
+    return resultado.data[0]["nome"] if resultado.data else None
+
+
 def obter_dispositivo_ativo(profile_id: str) -> Registro | None:
     resultado = (
         get_supabase()

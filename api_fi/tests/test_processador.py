@@ -37,6 +37,7 @@ def chamadas(monkeypatch):
         "obter_credencial",
         lambda profile_id, banco: {"usuario": "loja", "senha": "segredo"},
     )
+    monkeypatch.setattr(processador.repositorio, "obter_nome_empresa", lambda empresa_id: "Loja Teste")
     monkeypatch.setattr(
         processador.repositorio,
         "finalizar_simulacao",
@@ -62,7 +63,30 @@ def _config() -> ConfigWorker:
 
 def test_monta_pedido_normalizando_cpf_placa_e_valor():
     pedido = processador.montar_pedido(SIMULACAO["entrada"])
-    assert (pedido.cpf, pedido.placa, pedido.valor_veiculo) == ("00000000000", "ABC1D23", Decimal("75900"))
+    assert (pedido.cpf, pedido.placa, pedido.valor_veiculo, pedido.data_nascimento) == (
+        "00000000000",
+        "ABC1D23",
+        Decimal("75900"),
+        None,
+    )
+
+
+def test_monta_pedido_repassa_data_de_nascimento():
+    entrada = {"negociacao": {**SIMULACAO["entrada"]["negociacao"], "data_nascimento": "1997-02-11"}}
+    assert processador.montar_pedido(entrada).data_nascimento == "1997-02-11"
+
+
+def test_repassa_nome_da_empresa_ao_robo(monkeypatch, chamadas):
+    recebidos = {}
+
+    def robo(pedido, *args):
+        recebidos["empresa"] = pedido.empresa
+        return ResultadoSimulacao(status="aprovado")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar({**SIMULACAO, "empresa_id": "emp-1"}, _config())
+    assert recebidos["empresa"] == "Loja Teste"
+    assert chamadas["finalizar"][0][0] == "concluida"
 
 
 def test_simulacao_aprovada_grava_resultado_e_valida_credencial(monkeypatch, chamadas):

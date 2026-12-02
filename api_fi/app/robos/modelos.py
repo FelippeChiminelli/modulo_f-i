@@ -8,10 +8,12 @@ class PedidoSimulacao(BaseModel):
     cpf: str
     placa: str
     valor_veiculo: Decimal
+    data_nascimento: str | None = None
     entrada: Decimal | None = None
     uf_licenciamento: str | None = None
     faixa_km: str | None = None
     versao: str | None = None
+    empresa: str | None = None
 
 
 class OpcaoParcela(BaseModel):

@@ -1,0 +1,58 @@
+from decimal import Decimal
+
+import pytest
+
+from app.robos.modelos import ErroRobo
+from app.robos.santander.leitura import digitos_nascimento, ler_ofertas, nome_do_veiculo
+
+VEICULO = (
+    "Marca Nissan Estado do veículo Usado Modelo "
+    "KICKS SV 1.6 16V FLEXSTAR 5P AUT. Diferencial Blindado"
+)
+OFERTAS = (
+    "Entrada R$ 0,00 Valor financiado R$ 70.000,00 Frota R3 "
+    "Tarifa de cadastro R$ 0,00 Registro de contrato R$ 304,91 "
+    "Tarifa de avaliação do bem R$ 849,00 IOF R$ 2.631,81 "
+    "Taxa de juros mensais 2,53% Taxa de juros anual 35,01% "
+    "CET mensal 3,20% CET anual 46,73% "
+    "Total 60x de R$ 2.662,81 "
+    "60x de R$ 2.662,81 48x de R$ 2.786,43 36x de R$ 3.325,97 "
+    "24x de R$ 4.460,79 12x de R$ 7.878,32"
+)
+
+
+def test_le_parcelas_taxas_e_tarifas():
+    resultado = ler_ofertas(OFERTAS, "Nissan KICKS", "01/01/2027")
+
+    assert resultado.status == "aprovado"
+    assert resultado.veiculo == "Nissan KICKS"
+    assert resultado.entrada == Decimal("0.00")
+    assert resultado.valor_financiado == Decimal("70000.00")
+    assert resultado.prazo_selecionado == 60
+    assert resultado.taxa_mensal == Decimal("2.53")
+    assert resultado.taxa_anual == Decimal("35.01")
+    assert resultado.cet_mensal == Decimal("3.20")
+    assert resultado.cet_anual == Decimal("46.73")
+    assert resultado.primeiro_vencimento == "01/01/2027"
+    assert resultado.tabela_comercial == "Frota R3"
+    assert [p.prazo for p in resultado.parcelas] == [60, 48, 36, 24, 12]
+    assert resultado.parcelas[0].valor == Decimal("2662.81")
+    assert {t.nome: t.valor for t in resultado.tarifas}["IOF"] == Decimal("2631.81")
+
+
+def test_nome_do_veiculo_junta_marca_e_modelo():
+    assert nome_do_veiculo(VEICULO) == "Nissan KICKS SV 1.6 16V FLEXSTAR 5P AUT."
+
+
+def test_nascimento_iso_vira_digitos_da_mascara():
+    assert digitos_nascimento("1997-02-11") == "11021997"
+
+
+def test_nascimento_invalido():
+    with pytest.raises(ErroRobo):
+        digitos_nascimento("1997")
+
+
+def test_sem_parcela_avisa():
+    with pytest.raises(ErroRobo):
+        ler_ofertas("Simulação sem números")
