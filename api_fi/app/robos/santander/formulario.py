@@ -11,7 +11,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.santander import seletores as s
 from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
-from app.robos.valores import digitos_centavos, formatar_reais
+from app.robos.valores import digitos_centavos, formatar_reais, ler_reais, zeros_faltantes
 
 ESPERA_VEICULO_MS = 25_000
 
@@ -38,7 +38,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
     _esperar_carga(pagina)
     veiculo = nome_do_veiculo(pagina.locator("body").inner_text())
-    _digitar_moeda(pagina, pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo)
+    _digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo)
     botao = pagina.get_by_role("button", name=s.BOTAO_CONCORDAR)
     try:
         expect(botao).to_be_enabled(timeout=10_000)
@@ -52,7 +52,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
 
 def preencher_entrada(pagina: Page, entrada: Decimal) -> None:
     campo = _campo_entrada(pagina)
-    _digitar_moeda(pagina, campo, entrada)
+    _digitar_moeda(campo, entrada)
     pagina.wait_for_timeout(5_000)
 
 
@@ -70,11 +70,29 @@ def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:
     pagina.keyboard.press("Tab")
 
 
-def _digitar_moeda(pagina: Page, campo, valor: Decimal) -> None:
+def _digitar_moeda(campo, valor: Decimal) -> None:
+    for _ in range(2):
+        _escrever_moeda(campo, valor)
+        campo.press("Tab")
+        if _confere_moeda(campo.input_value(), valor):
+            return
     esperado = formatar_reais(valor).removeprefix("R$ ")
-    _digitar_mascara(pagina, campo, digitos_centavos(valor))
-    if esperado not in campo.input_value():
-        raise ErroRobo(f"Valor ficou '{campo.input_value()}', esperado '{esperado}'")
+    raise ErroRobo(f"Valor ficou '{campo.input_value()}', esperado '{esperado}'")
+
+
+def _escrever_moeda(campo, valor: Decimal) -> None:
+    campo.click(force=True)
+    campo.press("Control+A")
+    campo.press("Backspace")
+    campo.press_sequentially(digitos_centavos(valor), delay=80)
+    faltam = zeros_faltantes(ler_reais(campo.input_value() or ""), valor)
+    if faltam:
+        campo.press_sequentially("0" * faltam, delay=80)
+
+
+def _confere_moeda(texto: str, valor: Decimal) -> bool:
+    lido = ler_reais(texto or "")
+    return lido is not None and lido == valor.quantize(Decimal("0.01"))
 
 
 def _campo_entrada(pagina: Page):

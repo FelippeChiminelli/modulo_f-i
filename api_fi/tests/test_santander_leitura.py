@@ -4,6 +4,7 @@ import pytest
 
 from app.robos.modelos import ErroRobo
 from app.robos.santander.leitura import digitos_nascimento, ler_ofertas, nome_do_veiculo
+from app.robos.valores import zeros_faltantes
 
 VEICULO = (
     "Marca Nissan Estado do veículo Usado Modelo "
@@ -51,6 +52,12 @@ def test_nascimento_iso_vira_digitos_da_mascara():
 def test_nascimento_invalido():
     with pytest.raises(ErroRobo):
         digitos_nascimento("1997")
+
+
+def test_zeros_que_a_mascara_engoliu():
+    assert zeros_faltantes(Decimal("400.00"), Decimal("40000")) == 2
+    assert zeros_faltantes(Decimal("70000"), Decimal("70000")) == 0
+    assert zeros_faltantes(Decimal("450"), Decimal("40000")) == 0
 
 
 def test_sem_parcela_avisa():

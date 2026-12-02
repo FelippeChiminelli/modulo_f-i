@@ -32,6 +32,18 @@ def digitos_centavos(valor: Decimal) -> str:
     return str(int((valor * 100).quantize(Decimal(1))))
 
 
+def zeros_faltantes(atual: Decimal | None, esperado: Decimal) -> int:
+    """Zeros que a máscara deixou de aplicar no fim. 400 diante de 40.000 devolve 2."""
+    if atual is None or atual <= 0 or atual >= esperado:
+        return 0
+    valor = atual
+    zeros = 0
+    while zeros < 4 and valor < esperado and esperado % valor == 0 and (esperado / valor) % 10 == 0:
+        valor *= 10
+        zeros += 1
+    return zeros if valor == esperado else 0
+
+
 def interpretar_valor_digitado(texto: str) -> Decimal:
     """Aceita '75900', '75.900', '75.900,00' ou '75900.50'."""
     limpo = texto.replace("R$", "").strip()
