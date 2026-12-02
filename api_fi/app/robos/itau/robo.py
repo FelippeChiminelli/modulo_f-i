@@ -61,9 +61,9 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         return
 
     quadro = pagina.frame_locator(s.FRAME_LOGIN)
-    quadro.locator(s.USUARIO).fill(usuario)
-    quadro.locator(s.SENHA).fill(senha)
-    quadro.locator(s.BOTAO_ENTRAR).click()
+    _digitar_no_login(quadro.locator(s.USUARIO), usuario)
+    _digitar_no_login(quadro.locator(s.SENHA), senha)
+    quadro.locator(s.SENHA).press("Enter")
     if _esperar_simulador(pagina):
         return
     # O callback às vezes fica no iframe com a sessão já gravada na home.
@@ -169,16 +169,21 @@ def _esperar_simulador(pagina: Page, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
         return False
 
 
+def _digitar_no_login(campo, texto: str) -> None:
+    campo.click()
+    campo.press_sequentially(texto, delay=40)
+
+
 def _recusa_login(pagina: Page) -> Exception:
-    aviso = aviso_visivel(pagina, AVISOS_LOGIN) or _texto_do_login(pagina)
-    texto = aviso.casefold()
-    if any(trecho in texto for trecho in ("inválid", "invalida", "senha", "usuário", "usuario")):
+    aviso = aviso_visivel(pagina, AVISOS_LOGIN) or ""
+    texto = f"{aviso} {_texto_do_login(pagina)}".casefold()
+    if any(trecho in texto for trecho in ("inválid", "invalida", "invalid", "incorret")):
         erro = CredencialInvalida(aviso or "E-mail ou senha recusados pelo Itaú")
         erro.mensagem_banco = aviso or None
         return erro
     if "captcha" in texto or "validar o acesso" in texto:
-        return PortalIndisponivel(aviso)
-    return PortalIndisponivel(aviso or "Login no Itaú não respondeu")
+        return PortalIndisponivel(aviso or "O Itaú pediu uma verificação de acesso no login")
+    return PortalIndisponivel("Login no Itaú não respondeu")
 
 
 def _texto_do_login(pagina: Page) -> str:
