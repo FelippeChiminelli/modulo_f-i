@@ -4,6 +4,7 @@ Simula pessoa física até as condições de prazo e parcela.
 Nunca aciona "Enviar proposta".
 """
 
+import logging
 import re
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,9 +15,11 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos.itau import seletores as s
 from app.robos.itau.leitura import ler_condicoes, ler_recusa
-from app.robos.itau.veiculo import preencher_veiculo
+from app.robos.itau.veiculo import diagnostico_da_tela, preencher_veiculo
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.tela import aviso_visivel, salvar_captura
+
+log = logging.getLogger(__name__)
 
 ESPERA_LOGIN_MS = 30_000
 ESPERA_RESULTADO_MS = 45_000
@@ -103,7 +106,11 @@ def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
     try:
         expect(botao).to_be_enabled(timeout=10_000)
     except AssertionError as erro:
-        raise ErroRobo("O Itaú não liberou o botão de simular") from erro
+        diagnostico = diagnostico_da_tela(pagina)
+        log.warning("Itaú não liberou o Simular; tela: %s", diagnostico)
+        falha = ErroRobo("O Itaú não liberou o botão de simular")
+        falha.mensagem_banco = "; ".join(diagnostico.get("mensagens", [])[:3]) or None
+        raise falha from erro
     botao.click()
 
     prazos = pagina.get_by_role("heading", name=s.TITULO_PRAZOS)
