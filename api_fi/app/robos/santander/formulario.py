@@ -38,7 +38,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
     _esperar_carga(pagina)
     veiculo = nome_do_veiculo(pagina.locator("body").inner_text())
-    _digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo)
+    _digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
     botao = pagina.get_by_role("button", name=s.BOTAO_CONCORDAR)
     try:
         expect(botao).to_be_enabled(timeout=10_000)
@@ -52,7 +52,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
 
 def preencher_entrada(pagina: Page, entrada: Decimal) -> None:
     campo = _campo_entrada(pagina)
-    _digitar_moeda(campo, entrada)
+    _digitar_moeda(campo, entrada, "Entrada")
     pagina.wait_for_timeout(5_000)
 
 
@@ -70,24 +70,38 @@ def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:
     pagina.keyboard.press("Tab")
 
 
-def _digitar_moeda(campo, valor: Decimal) -> None:
+def _digitar_moeda(campo, valor: Decimal, nome: str) -> None:
     for _ in range(2):
         _escrever_moeda(campo, valor)
+        if not _confere_moeda(campo.input_value(), valor):
+            continue
         campo.press("Tab")
         if _confere_moeda(campo.input_value(), valor):
             return
     esperado = formatar_reais(valor).removeprefix("R$ ")
-    raise ErroRobo(f"Valor ficou '{campo.input_value()}', esperado '{esperado}'")
+    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
 
 
 def _escrever_moeda(campo, valor: Decimal) -> None:
+    """Um dígito por vez. A máscara recria o input e, no servidor, engole o resto da sequência."""
     campo.click(force=True)
     campo.press("Control+A")
     campo.press("Backspace")
-    campo.press_sequentially(digitos_centavos(valor), delay=80)
-    faltam = zeros_faltantes(ler_reais(campo.input_value() or ""), valor)
-    if faltam:
-        campo.press_sequentially("0" * faltam, delay=80)
+    for digito in digitos_centavos(valor):
+        _pressionar_digito(campo, digito)
+    for _ in range(zeros_faltantes(ler_reais(campo.input_value() or ""), valor)):
+        _pressionar_digito(campo, "0")
+
+
+def _pressionar_digito(campo, digito: str) -> None:
+    antes = campo.input_value()
+    campo.press(digito)
+    for _ in range(25):
+        if campo.input_value() != antes:
+            return
+        campo.page.wait_for_timeout(40)
+    if campo.input_value() == antes:
+        campo.press(digito)
 
 
 def _confere_moeda(texto: str, valor: Decimal) -> bool:
