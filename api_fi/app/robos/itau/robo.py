@@ -64,10 +64,15 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     quadro.locator(s.USUARIO).fill(usuario)
     quadro.locator(s.SENHA).fill(senha)
     quadro.locator(s.BOTAO_ENTRAR).click()
+    if _esperar_simulador(pagina):
+        return
+    # O callback às vezes fica no iframe com a sessão já gravada na home.
     try:
-        pagina.get_by_role("button", name=s.BOTAO_SIMULADOR).wait_for(timeout=ESPERA_LOGIN_MS)
-    except TempoEsgotado as erro:
+        pagina.goto(s.URL_INICIO)
+    except ErroPlaywright as erro:
         raise _recusa_login(pagina) from erro
+    if not _esperar_simulador(pagina, espera_ms=15_000):
+        raise _recusa_login(pagina)
 
 
 def _abrir_simulador(pagina: Page) -> None:
@@ -153,21 +158,36 @@ def _linhas_parcela(pagina: Page) -> list[str]:
 
 
 def _ja_entrou(pagina: Page) -> bool:
+    return _esperar_simulador(pagina, espera_ms=4_000)
+
+
+def _esperar_simulador(pagina: Page, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
     try:
-        pagina.get_by_role("button", name=s.BOTAO_SIMULADOR).wait_for(timeout=4_000)
+        pagina.get_by_role("button", name=s.BOTAO_SIMULADOR).wait_for(timeout=espera_ms)
         return True
     except TempoEsgotado:
         return False
 
 
 def _recusa_login(pagina: Page) -> Exception:
-    aviso = aviso_visivel(pagina, AVISOS_LOGIN) or ""
+    aviso = aviso_visivel(pagina, AVISOS_LOGIN) or _texto_do_login(pagina)
     texto = aviso.casefold()
     if any(trecho in texto for trecho in ("inválid", "invalida", "senha", "usuário", "usuario")):
         erro = CredencialInvalida(aviso or "E-mail ou senha recusados pelo Itaú")
         erro.mensagem_banco = aviso or None
         return erro
+    if "captcha" in texto or "validar o acesso" in texto:
+        return PortalIndisponivel(aviso)
     return PortalIndisponivel(aviso or "Login no Itaú não respondeu")
+
+
+def _texto_do_login(pagina: Page) -> str:
+    try:
+        texto = pagina.frame_locator(s.FRAME_LOGIN).locator("body").inner_text(timeout=2_000)
+    except ErroPlaywright:
+        texto = ""
+    limpo = " ".join(texto.split())
+    return limpo[:300]
 
 
 @contextmanager

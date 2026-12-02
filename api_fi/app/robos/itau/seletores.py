@@ -1,6 +1,7 @@
 """Telas do Credline Itaú. O login é o Keycloak do Itaú, dentro de um iframe."""
 
 URL_ENTRADA = "https://www.credlineitau.com.br/register"
+URL_INICIO = "https://www.credlineitau.com.br/"
 URL_SIMULADOR = "**/new-simulator**"
 
 FRAME_LOGIN = "iframe"
