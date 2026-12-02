@@ -4,8 +4,9 @@ services:
       context: .
       target: api
     env_file: .env
-    ports:
-      - "8000:8000"
+    # Sem porta publicada: o domínio do Easypanel alcança a porta 8000 pela rede interna.
+    expose:
+      - "8000"
     restart: unless-stopped
 
   gateway:
@@ -15,6 +16,7 @@ services:
       INTERNO_TOKEN: ${INTERNO_TOKEN}
     volumes:
       - ./gateway/chaves_host:/etc/ssh/chaves_host
+    # O túnel não passa pelo proxy HTTP do Easypanel: os agentes conectam direto nesta porta.
     ports:
       - "2222:2222"
     depends_on:
