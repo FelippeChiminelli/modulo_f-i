@@ -3,6 +3,7 @@
 Confirma o licenciamento, que abre o rascunho. Não avança para a contratação.
 """
 
+import re
 from decimal import Decimal
 
 from playwright.sync_api import Page, expect
@@ -51,9 +52,75 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
 
 
 def preencher_entrada(pagina: Page, entrada: Decimal) -> None:
-    campo = _campo_entrada(pagina)
-    _digitar_moeda(campo, entrada, "Entrada")
-    pagina.wait_for_timeout(5_000)
+    """Digita a entrada no campo em reais, depois que o aviso de localização fecha.
+
+    A barra ao lado tem o valor do veículo como máximo. Os centavos (4000000)
+    passam desse máximo e o Santander recusa.
+    """
+    _dispensar_localizacao(pagina)
+    antes = _parcela_visivel(pagina)
+    _digitar_ate_o_valor(_campo_entrada(pagina), entrada)
+    aviso = _aviso_de_entrada(pagina)
+    if aviso:
+        raise ErroRobo(aviso)
+    _esperar_recalculo(pagina, antes)
+
+
+def _dispensar_localizacao(pagina: Page) -> None:
+    modal = pagina.locator("#sf_geoloc_modal")
+    try:
+        modal.wait_for(state="visible", timeout=4_000)
+    except TempoEsgotado:
+        return
+    modal.get_by_text("Ok, entendi").click(force=True)
+    try:
+        modal.wait_for(state="hidden", timeout=5_000)
+    except TempoEsgotado:
+        pass
+
+
+def _digitar_ate_o_valor(campo, valor: Decimal) -> None:
+    campo.click(force=True)
+    campo.press("Control+A")
+    campo.press("Backspace")
+    # Primeiro os reais. Se a máscara for de centavos, os dois zeros seguintes completam.
+    for digito in f"{int(valor.quantize(Decimal('1')))}00":
+        _pressionar_digito(campo, digito)
+        if _confere_moeda(campo.input_value(), valor):
+            campo.press("Tab")
+            return
+        aviso = _aviso_de_entrada(campo.page)
+        if aviso:
+            raise ErroRobo(aviso)
+    raise ErroRobo(f"Entrada ficou '{campo.input_value()}', esperado '{formatar_reais(valor)}'")
+
+
+def _parcela_visivel(pagina: Page) -> str:
+    texto = pagina.locator("body").inner_text()
+    achado = re.search(r"\d+x de R\$\s*[\d.]+,\d{2}", texto, re.IGNORECASE)
+    return achado.group(0) if achado else ""
+
+
+def _esperar_recalculo(pagina: Page, parcela_anterior: str) -> None:
+    if not parcela_anterior:
+        pagina.wait_for_timeout(5_000)
+        return
+    try:
+        pagina.wait_for_function(
+            "(antes) => !document.body.innerText.includes(antes)",
+            arg=parcela_anterior,
+            timeout=15_000,
+        )
+    except TempoEsgotado as erro:
+        raise ErroRobo("O Santander não aplicou a entrada informada.") from erro
+
+
+def _aviso_de_entrada(pagina: Page) -> str | None:
+    for texto in pagina.locator("mat-error").all_inner_texts():
+        limpo = " ".join(texto.split())
+        if limpo:
+            return limpo
+    return None
 
 
 def _digitar_cpf(pagina: Page, cpf: str) -> None:
