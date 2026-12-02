@@ -1,5 +1,5 @@
 VERSAO ?= dev
-API_URL ?= https://fi.aucta.com.br
+API_URL ?= https://api-crm-modulo-fi.0smdly.easypanel.host
 LDFLAGS := -s -w -X main.versao=$(VERSAO) -X main.apiURL=$(API_URL)
 PACOTE := ./cmd/aucta-agente
 

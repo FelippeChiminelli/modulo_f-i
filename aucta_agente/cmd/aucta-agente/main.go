@@ -20,7 +20,7 @@ import (
 
 // Definidos no build com -ldflags "-X main.apiURL=... -X main.versao=...".
 var (
-	apiURL = "https://fi.aucta.com.br"
+	apiURL = "https://api-crm-modulo-fi.0smdly.easypanel.host"
 	versao = "dev"
 )
 

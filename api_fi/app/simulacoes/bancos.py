@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.robos.bv import robo as robo_bv
+from app.robos.itau import robo as robo_itau
 from app.robos.modelos import PedidoSimulacao, ResultadoSimulacao
 
 
@@ -21,4 +22,5 @@ class Robo(Protocol):
 # Código do banco em fi_bancos -> robô que simula no portal dele.
 ROBOS: dict[str, Robo] = {
     "655": robo_bv.simular,
+    "341": robo_itau.simular,
 }
