@@ -22,8 +22,8 @@ macos:
 	GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/aucta-agente-macos-arm64 $(PACOTE)
 	GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/aucta-agente-macos-amd64 $(PACOTE)
 
-# Disponibiliza o Setup no CRM local (crm/public/agente, fora do git). Em produção o CRM
-# baixa de VITE_FI_AGENTE_DOWNLOAD_URL.
+# Disponibiliza o Setup no CRM (crm/public/agente). Esse arquivo vai no deploy da Vercel;
+# sem ele o botão de baixar recebe a página do CRM em vez do instalador.
 crm: windows
 	rm -rf ../crm/public/agente
 	mkdir -p ../crm/public/agente
