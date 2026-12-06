@@ -5,11 +5,11 @@ Para antes de "Enviar proposta".
 
 import logging
 import re
+import time
 from decimal import Decimal
 
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Locator, Page, expect
-from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos.itau import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
@@ -18,8 +18,7 @@ from app.robos.teclado import digitar_moeda, digitar_texto
 
 log = logging.getLogger(__name__)
 
-ESPERA_BUSCA_MS = 20_000
-ESPERA_VERSAO_MS = 10_000
+ESPERA_VERSAO_MS = 15_000
 
 
 def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -28,32 +27,32 @@ def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     digitar_texto(pagina.locator(s.PLACA), pedido.placa.upper().replace("-", ""), "Placa")
     buscar = pagina.get_by_role("button", name=s.BOTAO_BUSCAR)
     _exigir_habilitado(buscar, "O Itaú não liberou a busca da placa")
+    aviso_antes = aviso_visivel(pagina, s.AVISOS_VEICULO)
     buscar.click()
-    _escolher_versao(pagina, pedido.versao)
+    _escolher_versao(pagina, pedido.versao, aviso_antes)
     digitar_moeda(pagina.locator(s.VALOR).first, pedido.valor_veiculo, "Valor do veículo")
     digitar_moeda(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0), "Entrada")
 
 
-def _escolher_versao(pagina: Page, versao_pedida: str | None) -> None:
+def _escolher_versao(pagina: Page, versao_pedida: str | None, aviso_antes: str | None) -> None:
+    """Espera a lista de versões. Um aviso vazio que já estava na tela não é falha da busca.
+
+    Placa de versão única não mostra lista; o botão Simular confirma o veículo preenchido.
+    """
     radios = pagina.locator(s.VERSAO)
-    aviso = pagina.locator(", ".join(s.AVISOS_VEICULO))
-    # O campo de valor já existe antes da busca, então não serve de sinal: espera a busca
-    # terminar e só então procura a lista de versões ou o aviso do portal.
-    try:
-        pagina.wait_for_load_state("networkidle", timeout=ESPERA_BUSCA_MS)
-    except TempoEsgotado:
-        pass
-    try:
-        radios.first.or_(aviso.first).wait_for(timeout=ESPERA_VERSAO_MS)
-    except TempoEsgotado:
-        # Pode ser placa de versão única já preenchida pelo portal; o botão Simular confirma.
+    limite = time.monotonic() + ESPERA_VERSAO_MS / 1000
+    while time.monotonic() < limite:
+        if radios.count() > 0:
+            break
+        aviso = aviso_novo(aviso_visivel(pagina, s.AVISOS_VEICULO), aviso_antes)
+        if aviso:
+            falha = ErroRobo("O Itaú não encontrou o veículo pela placa")
+            falha.mensagem_banco = aviso
+            raise falha
+        pagina.wait_for_timeout(400)
+    else:
         log.warning("Itaú sem lista de versões após buscar a placa; tela: %s", diagnostico_da_tela(pagina))
         return
-
-    if radios.count() == 0:
-        falha = ErroRobo("O Itaú não encontrou o veículo pela placa")
-        falha.mensagem_banco = aviso_visivel(pagina, s.AVISOS_VEICULO)
-        raise falha
 
     rotulos = _rotulos(radios)
     indice = _indice(rotulos, versao_pedida)
@@ -87,6 +86,13 @@ def diagnostico_da_tela(pagina: Page) -> dict[str, list[str]]:
         )
     except ErroPlaywright:
         return {}
+
+
+def aviso_novo(atual: str | None, anterior: str | None) -> str | None:
+    """Mensagem que apareceu depois da busca. Aviso vazio ou que já estava na tela não conta."""
+    if not atual or atual == anterior:
+        return None
+    return atual
 
 
 def _rotulos(radios: Locator) -> list[str]:

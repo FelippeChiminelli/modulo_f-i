@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from app.robos.itau.leitura import ler_condicoes, ler_recusa
+from app.robos.itau.veiculo import aviso_novo
 
 TEXTO = (
     "Dados do veículo Limpar Modelo Placa Valor do veículo R$ 70.000,00 "
@@ -38,3 +39,13 @@ def test_recusa_quando_o_banco_nega():
 
 def test_ignora_texto_sem_recusa():
     assert ler_recusa("Prazos e parcelas 48× R$ 2.232,52") is None
+
+
+def test_aviso_vazio_ou_antigo_nao_encerra_a_busca():
+    assert aviso_novo(None, None) is None
+    assert aviso_novo("", "aviso antigo") is None
+    assert aviso_novo("Essa placa é inválida.", "Essa placa é inválida.") is None
+
+
+def test_aviso_novo_e_a_mensagem_do_banco():
+    assert aviso_novo("Veículo não localizado.", None) == "Veículo não localizado."
