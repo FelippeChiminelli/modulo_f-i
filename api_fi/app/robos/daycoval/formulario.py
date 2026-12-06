@@ -88,16 +88,52 @@ def _opcao(pagina: Page, controle: str, descricao: str, nome: str, filtro: str |
 
 
 def _abrir(pagina: Page, controle: str, filtro: str | None) -> list[str]:
-    pagina.locator(f"[formcontrolname='{controle}']").click()
-    lista = pagina.get_by_role("listbox")
-    try:
-        lista.wait_for()
-    except ErroPlaywright as erro:
-        raise ErroRobo("O Daycoval não abriu a lista.") from erro
+    # O clique que abre a lista está no input. No componente de fora ele não dispara.
+    campo = pagina.locator(f"[formcontrolname='{controle}'] input")
+    lista = pagina.locator(".cdk-overlay-container [role='listbox']")
+    _esperar_lista(pagina, campo, lista)
     if filtro:
-        pagina.keyboard.type(filtro, delay=20)
-    lista.get_by_role("option").first.wait_for()
+        _filtrar(pagina, filtro)
     return [opcao.inner_text().strip() for opcao in lista.get_by_role("option").all()]
+
+
+def _esperar_lista(pagina: Page, campo, lista) -> None:
+    ultimo: ErroPlaywright | None = None
+    for _ in range(2):
+        _sem_spinner(pagina)
+        campo.click()
+        try:
+            lista.wait_for(timeout=8_000)
+            lista.get_by_role("option").first.wait_for(timeout=8_000)
+            return
+        except ErroPlaywright as erro:
+            ultimo = erro
+    raise ErroRobo("O Daycoval não abriu a lista.") from ultimo
+
+
+def _sem_spinner(pagina: Page) -> None:
+    spinner = pagina.locator(".spinner-container")
+    if spinner.count() == 0:
+        return
+    try:
+        spinner.first.wait_for(state="hidden", timeout=ESPERA_MS)
+    except ErroPlaywright:
+        return
+
+
+def _filtrar(pagina: Page, filtro: str) -> None:
+    """A busca já recebe o foco ao abrir. Clicar nela recria o painel e a lista some."""
+    try:
+        pagina.wait_for_function(
+            """() => {
+                const ativo = document.activeElement;
+                return !!ativo && !!ativo.closest(".el-select-autocomplete__dropdown-menu");
+            }""",
+            timeout=3_000,
+        )
+    except ErroPlaywright:
+        return
+    pagina.keyboard.type(filtro, delay=20)
 
 
 def _produto(pagina: Page) -> None:

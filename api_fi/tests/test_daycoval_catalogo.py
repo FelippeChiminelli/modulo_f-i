@@ -25,5 +25,16 @@ def test_lista_as_versoes_quando_o_estoque_nao_decide():
         escolher(VERSOES, "Kicks Sense 1.6 16V Flex Aut.", "versão")
 
 
+def test_escolhe_o_hatch_manual_quando_o_estoque_diz_mec():
+    opcoes = [
+        "HB Sport LT 1.8 16V FlexP. 5p Aut",
+        "HB Sport LT 1.8 16V FlexP. 5p Mec",
+        "LT 1.8 16V FlexPower 4p Mec.",
+        "LTZ 1.8 16V FlexPower 4p Aut.",
+    ]
+    estoque = "CRUZE 1.8 HB SPORT LT FLEXP. MEC 16V"
+    assert escolher(opcoes, estoque, "versão") == "HB Sport LT 1.8 16V FlexP. 5p Mec"
+
+
 def test_opcao_unica_dispensa_descricao():
     assert escolher(["Flex"], "", "combustível") == "Flex"

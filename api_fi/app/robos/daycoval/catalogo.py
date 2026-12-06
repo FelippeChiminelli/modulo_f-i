@@ -26,7 +26,32 @@ def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
         contidas.sort(key=lambda opcao: len(_normalizar(opcao)), reverse=True)
         if len(_normalizar(contidas[0])) > len(_normalizar(contidas[1])):
             return contidas[0]
+    por_palavras = _por_palavras(limpas, descricao)
+    if por_palavras:
+        return por_palavras
     raise _ambiguo(nome, limpas)
+
+
+def _por_palavras(opcoes: list[str], descricao: str) -> str | None:
+    """Casa a versão quando o estoque omite portas, mas traz câmbio e acabamento."""
+    presentes = _palavras(descricao)
+    candidatos = []
+    for opcao in opcoes:
+        palavras = {palavra for palavra in _palavras(opcao) if not re.fullmatch(r"\d+P", palavra)}
+        if palavras and palavras <= presentes:
+            candidatos.append((opcao, palavras))
+    if not candidatos:
+        return None
+    candidatos.sort(key=lambda item: len(item[1]), reverse=True)
+    if len(candidatos) == 1 or len(candidatos[0][1]) > len(candidatos[1][1]):
+        return candidatos[0][0]
+    return None
+
+
+def _palavras(texto: str) -> set[str]:
+    base = unicodedata.normalize("NFKD", texto or "")
+    sem_acento = "".join(caractere for caractere in base if not unicodedata.combining(caractere))
+    return set(re.findall(r"[A-Z0-9]+", sem_acento.upper()))
 
 
 def _ambiguo(nome: str, opcoes: list[str]) -> ErroRobo:
