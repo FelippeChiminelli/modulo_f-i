@@ -9,7 +9,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.daycoval import seletores as s
-from app.robos.daycoval.catalogo import escolher
+from app.robos.daycoval.catalogo import escolher, texto_combustivel
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.teclado import moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
@@ -47,9 +47,25 @@ def _veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     _opcao(pagina, s.MARCA, pedido.marca or "", "marca", pedido.marca)
     _opcao(pagina, s.MODELO, pedido.modelo or "", "modelo")
     _opcao(pagina, s.VERSAO, pedido.versao or pedido.modelo or "", "versão")
-    combustivel = pagina.locator(f"[formcontrolname='{s.COMBUSTIVEL}'] input").input_value()
-    if not combustivel.strip() and pedido.combustivel:
-        _opcao(pagina, s.COMBUSTIVEL, pedido.combustivel, "combustível", pedido.combustivel)
+    _combustivel(pagina, pedido)
+
+
+def _combustivel(pagina: Page, pedido: PedidoSimulacao) -> None:
+    campo = pagina.locator(f"[formcontrolname='{s.COMBUSTIVEL}'] input")
+    try:
+        pagina.wait_for_function(
+            """() => {
+                const campo = document.querySelector("[formcontrolname='CodCombustivel'] input");
+                return !!campo && campo.value.trim().length > 0;
+            }""",
+            timeout=4_000,
+        )
+    except ErroPlaywright:
+        pass
+    if campo.input_value().strip() or not pedido.combustivel:
+        return
+    # Sem filtro: digitar "Gasolina e Álcool" apaga a lista, que só tem Flex, Gasolina, Álcool.
+    _opcao(pagina, s.COMBUSTIVEL, texto_combustivel(pedido.combustivel), "combustível")
 
 
 def _cliente(pagina: Page, pedido: PedidoSimulacao) -> None:

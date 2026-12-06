@@ -1,6 +1,6 @@
 import pytest
 
-from app.robos.daycoval.catalogo import escolher
+from app.robos.daycoval.catalogo import escolher, texto_combustivel
 from app.robos.modelos import ErroRobo
 
 MODELOS = ["Frontier", "KICKS", "MARCH", "Sentra", "VERSA"]
@@ -34,6 +34,15 @@ def test_escolhe_o_hatch_manual_quando_o_estoque_diz_mec():
     ]
     estoque = "CRUZE 1.8 HB SPORT LT FLEXP. MEC 16V"
     assert escolher(opcoes, estoque, "versão") == "HB Sport LT 1.8 16V FlexP. 5p Mec"
+
+
+def test_gasolina_e_alcool_do_estoque_e_flex_no_portal():
+    assert texto_combustivel("Gasolina e Álcool") == "Flex"
+    assert texto_combustivel("Álcool/Gasolina") == "Flex"
+    assert texto_combustivel("Bi-Combustível") == "Flex"
+    assert texto_combustivel("Gasolina") == "Gasolina"
+    opcoes = ["Álcool", "Diesel", "Flex", "Gasolina"]
+    assert escolher(opcoes, texto_combustivel("Gasolina e Álcool"), "combustível") == "Flex"
 
 
 def test_opcao_unica_dispensa_descricao():

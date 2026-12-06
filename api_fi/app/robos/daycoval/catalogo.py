@@ -6,6 +6,20 @@ import unicodedata
 from app.robos.modelos import ErroRobo
 
 
+def texto_combustivel(estoque: str) -> str:
+    """O estoque diz 'Gasolina e Álcool'. No Daycoval essa combinação é Flex."""
+    palavras = _palavras(estoque)
+    if "FLEX" in palavras or "COMBUSTIVEL" in palavras or {"GASOLINA", "ALCOOL"} <= palavras or {"GASOLINA", "ETANOL"} <= palavras:
+        return "Flex"
+    if "DIESEL" in palavras:
+        return "Diesel"
+    if "GASOLINA" in palavras:
+        return "Gasolina"
+    if "ALCOOL" in palavras or "ETANOL" in palavras:
+        return "Álcool"
+    return (estoque or "").strip()
+
+
 def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
     limpas = [opcao.strip() for opcao in opcoes if opcao.strip()]
     if not limpas:
