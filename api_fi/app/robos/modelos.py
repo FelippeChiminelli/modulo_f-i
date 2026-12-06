@@ -15,6 +15,11 @@ class PedidoSimulacao(BaseModel):
     faixa_km: str | None = None
     versao: str | None = None
     empresa: str | None = None
+    # O Daycoval não consulta a placa. Quando o carro está no estoque, o processador preenche.
+    ano_modelo: int | None = None
+    marca: str | None = None
+    modelo: str | None = None
+    combustivel: str | None = None
 
 
 class OpcaoParcela(BaseModel):

@@ -1,6 +1,7 @@
 """Roda uma simulação reservada da fila e grava o desfecho em fi_simulacoes."""
 
 import logging
+from inspect import signature
 from pathlib import Path
 from typing import Any
 
@@ -55,16 +56,16 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
         falhar("credencial", "Credencial do banco não cadastrada")
         return
 
+    if banco == "707":
+        try:
+            pedido = _completar_veiculo(pedido, simulacao.get("empresa_id"))
+        except Exception:
+            log.exception("Falha ao buscar o veículo %s no estoque", pedido.placa)
+            falhar("inesperado", ERRO_INESPERADO)
+            return
+
     try:
-        resultado = robo(
-            pedido,
-            credencial["usuario"],
-            credencial["senha"],
-            proxy,
-            config.WORKER_NAVEGADOR_VISIVEL,
-            Path(config.WORKER_PASTA_CAPTURAS) if config.WORKER_PASTA_CAPTURAS else None,
-            config.WORKER_CANAL_NAVEGADOR,
-        )
+        resultado = _chamar_robo(robo, pedido, credencial, proxy, config)
     except VersaoAmbigua as erro:
         repositorio.marcar_credencial(profile_id, banco, "valida")
         repositorio.finalizar_simulacao(
@@ -100,6 +101,7 @@ def tipo_do_erro(erro: ErroRobo) -> str:
 def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
     negociacao = entrada["negociacao"]
     valor_entrada = negociacao.get("entrada")
+    ano = negociacao.get("ano_modelo")
     return PedidoSimulacao(
         cpf="".join(c for c in str(negociacao["cpf"]) if c.isdigit()),
         placa=str(negociacao["placa"]).replace("-", "").strip().upper(),
@@ -110,4 +112,43 @@ def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
         telefone=negociacao.get("telefone") or None,
         faixa_km=negociacao.get("faixa_km") or None,
         versao=negociacao.get("versao") or None,
+        ano_modelo=int(ano) if ano else None,
+        marca=negociacao.get("marca") or None,
+        modelo=negociacao.get("modelo") or None,
+        combustivel=negociacao.get("combustivel") or None,
+    )
+
+
+def _completar_veiculo(pedido: PedidoSimulacao, empresa_id: str | None) -> PedidoSimulacao:
+    if pedido.ano_modelo and pedido.marca and pedido.modelo:
+        return pedido
+    veiculo = repositorio.obter_veiculo(empresa_id, pedido.placa)
+    if not veiculo:
+        return pedido
+    return pedido.model_copy(
+        update={
+            "ano_modelo": pedido.ano_modelo or veiculo.get("ano_veiculo"),
+            "marca": pedido.marca or veiculo.get("marca_veiculo"),
+            "modelo": pedido.modelo or veiculo.get("modelo_veiculo"),
+            "combustivel": pedido.combustivel or veiculo.get("combustivel_veiculo"),
+        }
+    )
+
+
+def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker):
+    extras = credencial.get("campos_extras") or {}
+    if not isinstance(extras, dict):
+        extras = {}
+    kwargs = {}
+    if "campos_extras" in signature(robo).parameters:
+        kwargs["campos_extras"] = {chave: str(valor) for chave, valor in extras.items() if valor}
+    return robo(
+        pedido,
+        credencial["usuario"],
+        credencial["senha"],
+        proxy,
+        config.WORKER_NAVEGADOR_VISIVEL,
+        Path(config.WORKER_PASTA_CAPTURAS) if config.WORKER_PASTA_CAPTURAS else None,
+        config.WORKER_CANAL_NAVEGADOR,
+        **kwargs,
     )

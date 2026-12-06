@@ -155,6 +155,39 @@ def test_queda_ao_ler_credencial_grava_erro(monkeypatch, chamadas):
     assert chamadas["finalizar"] == [("erro", None, processador.ERRO_INESPERADO, "inesperado")]
 
 
+def test_daycoval_recebe_o_veiculo_do_estoque_e_os_codigos(monkeypatch, chamadas):
+    monkeypatch.setattr(
+        processador.repositorio,
+        "obter_veiculo",
+        lambda empresa_id, placa: {
+            "marca_veiculo": "Nissan",
+            "modelo_veiculo": "Kicks SV",
+            "ano_veiculo": 2018,
+            "combustivel_veiculo": "flex",
+        },
+    )
+    monkeypatch.setattr(
+        processador.repositorio,
+        "obter_credencial",
+        lambda profile_id, banco: {
+            "usuario": "loja",
+            "senha": "segredo",
+            "campos_extras": {"codigo_operador": "1678"},
+        },
+    )
+    recebidos = {}
+
+    def robo(pedido, usuario, senha, proxy_socks, visivel, pasta, canal, campos_extras=None):
+        recebidos["marca"] = pedido.marca
+        recebidos["ano"] = pedido.ano_modelo
+        recebidos["extras"] = campos_extras
+        return ResultadoSimulacao(status="aprovado")
+
+    monkeypatch.setitem(processador.ROBOS, "707", robo)
+    processador.processar({**SIMULACAO, "banco": "707", "empresa_id": "emp-1"}, _config())
+    assert recebidos == {"marca": "Nissan", "ano": 2018, "extras": {"codigo_operador": "1678"}}
+
+
 def test_banco_sem_robo(chamadas):
     processador.processar({**SIMULACAO, "banco": "999"}, _config())
     assert chamadas["finalizar"][0][2] == "Banco ainda não disponível no Aucta"

@@ -1,0 +1,29 @@
+import pytest
+
+from app.robos.daycoval.catalogo import escolher
+from app.robos.modelos import ErroRobo
+
+MODELOS = ["Frontier", "KICKS", "MARCH", "Sentra", "VERSA"]
+VERSOES = [
+    "S 1.6 16V Flex 5p Aut.",
+    "SL 1.6 16V FlexStar 5p Aut.",
+    "SV 1.6 16V FlexStar 5p Aut.",
+]
+
+
+def test_escolhe_o_modelo_citado_na_descricao_do_estoque():
+    assert escolher(MODELOS, "Kicks Sense 1.6 16V Flex Aut.", "modelo") == "KICKS"
+
+
+def test_escolhe_a_versao_quando_o_texto_aparece_inteiro():
+    descricao = "Nissan KICKS SV 1.6 16V FlexStar 5p Aut."
+    assert escolher(VERSOES, descricao, "versão") == "SV 1.6 16V FlexStar 5p Aut."
+
+
+def test_lista_as_versoes_quando_o_estoque_nao_decide():
+    with pytest.raises(ErroRobo, match="SV 1.6"):
+        escolher(VERSOES, "Kicks Sense 1.6 16V Flex Aut.", "versão")
+
+
+def test_opcao_unica_dispensa_descricao():
+    assert escolher(["Flex"], "", "combustível") == "Flex"

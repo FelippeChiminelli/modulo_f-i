@@ -20,6 +20,31 @@ def obter_credencial(profile_id: str, banco: str) -> Registro | None:
     return resultado.data[0] if resultado.data else None
 
 
+def obter_veiculo(empresa_id: str | None, placa: str) -> Registro | None:
+    """Marca, modelo e ano do estoque da loja, para o portal que não consulta a placa."""
+    if not empresa_id or not placa:
+        return None
+    variantes = _placas(placa)
+    resultado = (
+        get_supabase()
+        .table("vehicles")
+        .select("marca_veiculo, modelo_veiculo, ano_veiculo, combustivel_veiculo")
+        .eq("empresa_id", empresa_id)
+        .in_("plate_veiculo", variantes)
+        .limit(1)
+        .execute()
+    )
+    return resultado.data[0] if resultado.data else None
+
+
+def _placas(placa: str) -> list[str]:
+    limpa = placa.replace("-", "").upper()
+    opcoes = {limpa, limpa.lower(), placa}
+    if len(limpa) == 7:
+        opcoes.add(f"{limpa[:3]}-{limpa[3:]}")
+    return [opcao for opcao in opcoes if opcao]
+
+
 def obter_nome_empresa(empresa_id: str | None) -> str | None:
     if not empresa_id:
         return None

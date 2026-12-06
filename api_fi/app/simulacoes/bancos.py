@@ -3,6 +3,7 @@ from typing import Protocol
 
 from app.robos.bv import robo as robo_bv
 from app.robos.creditas import robo as robo_creditas
+from app.robos.daycoval import robo as robo_daycoval
 from app.robos.itau import robo as robo_itau
 from app.robos.pan import robo as robo_pan
 from app.robos.santander import robo as robo_santander
@@ -29,4 +30,5 @@ ROBOS: dict[str, Robo] = {
     "033": robo_santander.simular,
     "623": robo_pan.simular,
     "342": robo_creditas.simular,
+    "707": robo_daycoval.simular,
 }
