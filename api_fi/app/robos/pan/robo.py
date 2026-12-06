@@ -50,8 +50,9 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "pan")
             raise
         except ErroPlaywright as erro:
-            log.warning("Portal do Pan interrompeu a simulação: %s", erro.message.splitlines()[0])
-            falha = PortalIndisponivel("O portal do Pan não respondeu como esperado")
+            motivo = _motivo_do_navegador(erro)
+            log.warning("Portal do Pan interrompeu a simulação: %s", motivo)
+            falha = PortalIndisponivel(f"O portal do Pan não respondeu como esperado. {motivo}")
             falha.mensagem_banco = aviso_visivel(pagina, _AVISOS)
             salvar_captura(pagina, pasta_capturas, "pan")
             raise falha from erro
@@ -67,6 +68,10 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     except ErroPlaywright:
         pass
     login = pagina.locator(s.USUARIO)
+    try:
+        login.wait_for(state="visible", timeout=20_000)
+    except TempoEsgotado as erro:
+        raise PortalIndisponivel(f"O Pan não mostrou a tela de login. {_texto_curto(pagina)}") from erro
     login.click()
     login.fill(re.sub(r"\D", "", usuario))
     login.press("Tab")
@@ -81,6 +86,21 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     except TempoEsgotado as erro:
         raise _recusa_login(pagina) from erro
     _esperar_tela_inicial(pagina)
+
+
+def _motivo_do_navegador(erro: ErroPlaywright) -> str:
+    for linha in erro.message.splitlines():
+        if "waiting for" in linha:
+            return linha.strip()[:220]
+    return erro.message.splitlines()[0][:220]
+
+
+def _texto_curto(pagina: Page) -> str:
+    try:
+        texto = " ".join(pagina.locator("body").inner_text(timeout=2_000).split())
+    except ErroPlaywright:
+        texto = ""
+    return f"{pagina.url} {texto[:240]}".strip()
 
 
 def _esperar_tela_inicial(pagina: Page) -> None:

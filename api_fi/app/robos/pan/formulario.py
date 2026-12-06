@@ -65,7 +65,10 @@ def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
         pagina.wait_for_url(s.URL_COMPARADOR, timeout=20_000)
     except TempoEsgotado as erro:
         raise ErroRobo("O Pan não abriu o comparador depois do CPF") from erro
-    pagina.get_by_text("Comparador de ofertas").wait_for()
+    try:
+        pagina.get_by_text("Comparador de ofertas").wait_for(timeout=20_000)
+    except TempoEsgotado as erro:
+        raise ErroRobo("O Pan não mostrou o comparador de ofertas") from erro
 
     if not pedido.telefone:
         raise ErroRobo("Informe o celular do cliente.")
