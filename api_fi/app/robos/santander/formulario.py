@@ -12,7 +12,8 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.santander import seletores as s
 from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
-from app.robos.valores import digitos_centavos, formatar_reais, ler_reais, zeros_faltantes
+from app.robos.teclado import digitar_moeda, limpar_campo, moeda_confere, pressionar_tecla
+from app.robos.valores import formatar_reais
 
 ESPERA_VEICULO_MS = 25_000
 
@@ -39,7 +40,9 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
     _esperar_carga(pagina)
     veiculo = nome_do_veiculo(pagina.locator("body").inner_text())
-    _digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
+    digitar_moeda(
+        pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo", forcar_clique=True
+    )
     botao = pagina.get_by_role("button", name=s.BOTAO_CONCORDAR)
     try:
         expect(botao).to_be_enabled(timeout=10_000)
@@ -80,13 +83,11 @@ def _dispensar_localizacao(pagina: Page) -> None:
 
 
 def _digitar_ate_o_valor(campo, valor: Decimal) -> None:
-    campo.click(force=True)
-    campo.press("Control+A")
-    campo.press("Backspace")
+    limpar_campo(campo, forcar_clique=True)
     # Primeiro os reais. Se a máscara for de centavos, os dois zeros seguintes completam.
     for digito in f"{int(valor.quantize(Decimal('1')))}00":
-        _pressionar_digito(campo, digito)
-        if _confere_moeda(campo.input_value(), valor):
+        pressionar_tecla(campo, digito)
+        if moeda_confere(campo.input_value(), valor):
             campo.press("Tab")
             return
         aviso = _aviso_de_entrada(campo.page)
@@ -135,45 +136,6 @@ def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:
     pagina.keyboard.press("Control+A")
     pagina.keyboard.type(digitos, delay=60)
     pagina.keyboard.press("Tab")
-
-
-def _digitar_moeda(campo, valor: Decimal, nome: str) -> None:
-    for _ in range(2):
-        _escrever_moeda(campo, valor)
-        if not _confere_moeda(campo.input_value(), valor):
-            continue
-        campo.press("Tab")
-        if _confere_moeda(campo.input_value(), valor):
-            return
-    esperado = formatar_reais(valor).removeprefix("R$ ")
-    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
-
-
-def _escrever_moeda(campo, valor: Decimal) -> None:
-    """Um dígito por vez. A máscara recria o input e, no servidor, engole o resto da sequência."""
-    campo.click(force=True)
-    campo.press("Control+A")
-    campo.press("Backspace")
-    for digito in digitos_centavos(valor):
-        _pressionar_digito(campo, digito)
-    for _ in range(zeros_faltantes(ler_reais(campo.input_value() or ""), valor)):
-        _pressionar_digito(campo, "0")
-
-
-def _pressionar_digito(campo, digito: str) -> None:
-    antes = campo.input_value()
-    campo.press(digito)
-    for _ in range(25):
-        if campo.input_value() != antes:
-            return
-        campo.page.wait_for_timeout(40)
-    if campo.input_value() == antes:
-        campo.press(digito)
-
-
-def _confere_moeda(texto: str, valor: Decimal) -> bool:
-    lido = ler_reais(texto or "")
-    return lido is not None and lido == valor.quantize(Decimal("0.01"))
 
 
 def _campo_entrada(pagina: Page):

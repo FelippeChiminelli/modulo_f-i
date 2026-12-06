@@ -14,11 +14,10 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos.itau import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
 from app.robos.tela import aviso_visivel
-from app.robos.valores import digitos_centavos, formatar_reais
+from app.robos.teclado import digitar_moeda, digitar_texto
 
 log = logging.getLogger(__name__)
 
-ATRASO_MS = 40
 ESPERA_BUSCA_MS = 20_000
 ESPERA_VERSAO_MS = 10_000
 
@@ -26,13 +25,13 @@ ESPERA_VERSAO_MS = 10_000
 def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     pagina.get_by_role("tab", name=s.ABA_PLACA).click()
     pagina.locator(s.USADO).click()
-    _digitar(pagina.locator(s.PLACA), pedido.placa.upper().replace("-", ""))
+    digitar_texto(pagina.locator(s.PLACA), pedido.placa.upper().replace("-", ""), "Placa")
     buscar = pagina.get_by_role("button", name=s.BOTAO_BUSCAR)
     _exigir_habilitado(buscar, "O Itaú não liberou a busca da placa")
     buscar.click()
     _escolher_versao(pagina, pedido.versao)
-    _digitar_moeda(pagina.locator(s.VALOR).first, pedido.valor_veiculo)
-    _digitar_moeda(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0))
+    digitar_moeda(pagina.locator(s.VALOR).first, pedido.valor_veiculo, "Valor do veículo")
+    digitar_moeda(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0), "Entrada")
 
 
 def _escolher_versao(pagina: Page, versao_pedida: str | None) -> None:
@@ -116,23 +115,6 @@ def _indice(rotulos: list[str], versao_pedida: str | None) -> int | None:
 
 def _normalizar(texto: str) -> str:
     return re.sub(r"\s+", " ", texto).strip().casefold()
-
-
-def _digitar(campo: Locator, texto: str) -> None:
-    campo.click()
-    campo.fill("")
-    campo.press_sequentially(texto, delay=ATRASO_MS)
-    campo.press("Tab")
-
-
-def _digitar_moeda(campo: Locator, valor: Decimal) -> None:
-    esperado = formatar_reais(valor).removeprefix("R$ ")
-    campo.click()
-    campo.fill("")
-    campo.press_sequentially(digitos_centavos(valor), delay=ATRASO_MS)
-    if campo.input_value() != esperado:
-        raise ErroRobo(f"Valor ficou '{campo.input_value()}', esperado '{esperado}'")
-    campo.press("Tab")
 
 
 def _exigir_habilitado(elemento: Locator, mensagem: str) -> None:
