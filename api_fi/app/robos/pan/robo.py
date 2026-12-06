@@ -15,7 +15,14 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import TimeoutError as TempoEsgotado
 from playwright.sync_api import sync_playwright
 
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import (
+    ComputadorDesconectado,
+    CredencialInvalida,
+    ErroRobo,
+    PedidoSimulacao,
+    PortalIndisponivel,
+    ResultadoSimulacao,
+)
 from app.robos.pan import seletores as s
 from app.robos.pan.formulario import preencher_e_simular
 from app.robos.pan.leitura import ler_ofertas
@@ -43,7 +50,7 @@ def simular(
         raise ErroRobo("Informe o celular do cliente.")
     with _navegador(proxy_socks, visivel, canal) as pagina:
         try:
-            _entrar(pagina, usuario, senha)
+            _entrar(pagina, usuario, senha, bool(proxy_socks))
             return ler_ofertas(preencher_e_simular(pagina, pedido))
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, _AVISOS)
@@ -58,11 +65,13 @@ def simular(
             raise falha from erro
 
 
-def _entrar(pagina: Page, usuario: str, senha: str) -> None:
+def _entrar(pagina: Page, usuario: str, senha: str, pelo_tunel: bool) -> None:
     try:
         pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
     except ErroPlaywright as erro:
         raise PortalIndisponivel(f"Portal do Pan não abriu: {erro.message.splitlines()[0]}") from erro
+    if _acesso_negado(pagina):
+        raise _recusa_de_rede(pelo_tunel)
     try:
         pagina.locator(s.COOKIES).click(timeout=8_000)
     except ErroPlaywright:
@@ -86,6 +95,24 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     except TempoEsgotado as erro:
         raise _recusa_login(pagina) from erro
     _esperar_tela_inicial(pagina)
+
+
+def _acesso_negado(pagina: Page) -> bool:
+    try:
+        texto = pagina.locator("body").inner_text(timeout=3_000)
+    except ErroPlaywright:
+        return False
+    return "access denied" in texto.casefold()
+
+
+def _recusa_de_rede(pelo_tunel: bool) -> ErroRobo:
+    """A Akamai do Pan barra o IP do datacenter. Pela loja, o bloqueio é outro aviso."""
+    if pelo_tunel:
+        erro = PortalIndisponivel("O Pan recusou o acesso pela internet da loja.")
+    else:
+        erro = ComputadorDesconectado("O Pan recusou o acesso pela internet do servidor.")
+    erro.mensagem_banco = str(erro)
+    return erro
 
 
 def _motivo_do_navegador(erro: ErroPlaywright) -> str:

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.core.config import ConfigWorker
 from app.robos.modelos import (
+    ComputadorDesconectado,
     CredencialInvalida,
     ErroRobo,
     ForaDoHorario,
@@ -89,6 +90,8 @@ def tipo_do_erro(erro: ErroRobo) -> str:
         return "credencial"
     if isinstance(erro, ForaDoHorario):
         return "fora_do_horario"
+    if isinstance(erro, ComputadorDesconectado):
+        return "computador"
     if isinstance(erro, PortalIndisponivel):
         return "portal"
     return "dados"

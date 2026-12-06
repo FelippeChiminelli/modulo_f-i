@@ -1,0 +1,197 @@
+"""Percorre as etapas da Creditas até as parcelas. Não inicia o financiamento."""
+
+import re
+import time
+from decimal import Decimal
+
+from playwright.sync_api import Page
+from playwright.sync_api import Error as ErroPlaywright
+
+from app.robos.creditas import seletores as s
+from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.teclado import pressionar_tecla, digitar_texto
+from app.robos.valores import formatar_reais, ler_reais
+
+ESPERA_ETAPA_MS = 20_000
+_PARCELA = re.compile(r"\d+x de R\$", re.IGNORECASE)
+
+
+def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
+    if not pedido.uf_licenciamento:
+        raise ErroRobo("Informe a UF de licenciamento.")
+    if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
+        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+    _fechar_pesquisa(pagina)
+    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+    _informar_cpf(pagina, pedido.cpf)
+    modelo = _informar_veiculo(pagina, pedido)
+    return _condicoes(pagina, pedido, modelo)
+
+
+def _informar_cpf(pagina: Page, cpf: str) -> None:
+    campo = pagina.locator(s.CPF)
+    campo.wait_for(state="visible", timeout=ESPERA_ETAPA_MS)
+    digitar_texto(campo, cpf, "CPF")
+    _continuar(pagina, "**/pre-qualificacao", "A Creditas não abriu os dados do veículo.")
+
+
+def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:
+    placa = pagina.locator(s.PLACA)
+    placa.wait_for(state="visible", timeout=ESPERA_ETAPA_MS)
+    digitar_texto(placa, pedido.placa, "Placa")
+    modelo = _esperar_preenchido(pagina.locator(s.MODELO), "A Creditas não encontrou o veículo pela placa.")
+    _escolher_estado(pagina, pedido.uf_licenciamento or "")
+    _fechar_pesquisa(pagina)
+    _digitar_reais(pagina.locator(s.PRECO), pedido.valor_veiculo, "Valor de venda", apagar=False)
+    pagina.locator(s.MOTORISTA_NAO).check(force=True)
+    _continuar(pagina, "**/simulacao", "A Creditas não abriu as condições da simulação.")
+    return modelo
+
+
+def _condicoes(pagina: Page, pedido: PedidoSimulacao, modelo: str) -> str:
+    entrada = pagina.locator(s.ENTRADA)
+    entrada.wait_for(state="visible", timeout=25_000)
+    _fechar_pesquisa(pagina)
+    antes = _esperar_rotulo(pagina)
+    if pedido.entrada is not None and _valor_reais(entrada.input_value()) != pedido.entrada.quantize(Decimal("1")):
+        _digitar_reais(entrada, pedido.entrada, "Entrada", apagar=True)
+        _esperar_recalculo(pagina, antes)
+    return _texto_da_tela(pagina, modelo)
+
+
+def _continuar(pagina: Page, url: str, falha: str) -> None:
+    _fechar_pesquisa(pagina)
+    pagina.get_by_role("button", name=s.BOTAO_CONTINUAR).click()
+    try:
+        pagina.wait_for_url(url, timeout=ESPERA_ETAPA_MS)
+    except ErroPlaywright as erro:
+        raise ErroRobo(falha) from erro
+
+
+def _escolher_estado(pagina: Page, uf: str) -> None:
+    nome = s.ESTADOS.get(uf.strip().upper())
+    if not nome:
+        raise ErroRobo("Informe a UF de licenciamento com a sigla, por exemplo SC.")
+    campo = pagina.locator(s.UF)
+    if nome.casefold() in (campo.input_value() or "").casefold():
+        return
+    _fechar_pesquisa(pagina)
+    campo.click()
+    pagina.wait_for_timeout(400)
+    try:
+        pagina.get_by_text(nome, exact=True).click(timeout=8_000)
+    except ErroPlaywright as erro:
+        raise ErroRobo(f"A Creditas não listou {nome} para licenciamento.") from erro
+    if nome.casefold() not in (campo.input_value() or "").casefold():
+        raise ErroRobo(f"A Creditas não aceitou o licenciamento em {nome}.")
+
+
+def _digitar_reais(campo, valor: Decimal, nome: str, apagar: bool) -> None:
+    """A máscara trata os dígitos como reais. 80900 vira R$ 80.900, não centavos."""
+    esperado = valor.quantize(Decimal("1"))
+    for _ in range(2):
+        if apagar:
+            _apagar_reais(campo)
+            campo.page.wait_for_timeout(1_200)
+        campo.click(force=True)
+        for digito in str(int(esperado)):
+            pressionar_tecla(campo, digito)
+        if _valor_reais(campo.input_value()) == esperado:
+            return
+        apagar = True
+    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{formatar_reais(esperado)}'")
+
+
+def _apagar_reais(campo) -> None:
+    """Control+A não limpa esta máscara: os dígitos novos se grudam nos antigos."""
+    campo.click(force=True)
+    for _ in range(16):
+        if _valor_reais(campo.input_value()) in (None, Decimal(0)):
+            return
+        campo.press("Backspace")
+        campo.page.wait_for_timeout(30)
+    raise ErroRobo("Não consegui limpar o valor na Creditas.")
+
+
+def _esperar_rotulo(pagina: Page) -> str:
+    pagina.locator(s.PARCELA_48).wait_for(state="attached", timeout=25_000)
+    limite = time.monotonic() + 25
+    ultimo = ""
+    repetido = 0
+    while time.monotonic() < limite:
+        texto = _rotulo_48(pagina)
+        if texto == ultimo and _PARCELA.search(texto):
+            repetido += 1
+            if repetido >= 2:
+                return texto
+        else:
+            ultimo = texto
+            repetido = 0
+        pagina.wait_for_timeout(700)
+    raise ErroRobo("A Creditas não mostrou as parcelas")
+
+
+def _esperar_recalculo(pagina: Page, anterior: str) -> None:
+    limite = time.monotonic() + 15
+    while time.monotonic() < limite:
+        if _entrada_invalida(pagina):
+            raise ErroRobo("A entrada deve ser menor que o valor de venda.")
+        agora = _rotulo_48(pagina)
+        if agora != anterior and _PARCELA.search(agora):
+            pagina.wait_for_timeout(1_200)
+            if _rotulo_48(pagina) == agora:
+                return
+        pagina.wait_for_timeout(400)
+    raise ErroRobo("A Creditas não recalculou a entrada")
+
+
+def _entrada_invalida(pagina: Page) -> bool:
+    try:
+        texto = pagina.locator("body").inner_text(timeout=1_000)
+    except ErroPlaywright:
+        return False
+    return "entrada deve ser" in texto.casefold()
+
+
+def _rotulo_48(pagina: Page) -> str:
+    try:
+        return pagina.locator(s.PARCELA_48).evaluate(
+            """el => ((el.closest('label') || el.parentElement).innerText || '').replace(/\\s+/g, ' ').trim()"""
+        )
+    except ErroPlaywright:
+        return ""
+
+
+def _texto_da_tela(pagina: Page, modelo: str) -> str:
+    corpo = pagina.locator("body").inner_text()
+    entrada = formatar_reais(_valor_reais(pagina.locator(s.ENTRADA).input_value()) or Decimal(0))
+    vencimento = ""
+    campo = pagina.locator(s.VENCIMENTO)
+    if campo.count():
+        vencimento = campo.input_value()
+    return f"{corpo}\nVeículo: {modelo}\nEntrada: {entrada}\nVencimento: {vencimento}"
+
+
+def _esperar_preenchido(campo, falha: str) -> str:
+    limite = time.monotonic() + 15
+    while time.monotonic() < limite:
+        valor = (campo.input_value() or "").strip()
+        if len(valor) > 2:
+            return valor
+        campo.page.wait_for_timeout(400)
+    raise ErroRobo(falha)
+
+
+def _valor_reais(texto: str | None) -> Decimal | None:
+    if not texto or not re.sub(r"\D", "", texto):
+        return None
+    if "," in texto:
+        return ler_reais(texto)
+    return Decimal(re.sub(r"\D", "", texto))
+
+
+def _fechar_pesquisa(pagina: Page) -> None:
+    pagina.evaluate(
+        """() => document.querySelectorAll('[data-type="nps"], .binds-center-widget')
+            .forEach(el => el.remove())"""
+    )

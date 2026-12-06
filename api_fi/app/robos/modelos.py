@@ -79,6 +79,10 @@ class ForaDoHorario(ErroRobo):
     """O banco só aceita login em horário comercial; a simulação deve ser reagendada."""
 
 
+class ComputadorDesconectado(ErroRobo):
+    """O banco recusou o IP do servidor; a simulação precisa sair pelo computador da loja."""
+
+
 class VersaoAmbigua(ErroRobo):
     """A placa trouxe mais de uma versão; o vendedor precisa escolher."""
 

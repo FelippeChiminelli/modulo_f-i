@@ -4,6 +4,7 @@ import pytest
 
 from app.core.config import ConfigWorker
 from app.robos.modelos import (
+    ComputadorDesconectado,
     CredencialInvalida,
     ErroRobo,
     ForaDoHorario,
@@ -114,6 +115,16 @@ def test_login_recusado_invalida_a_credencial(monkeypatch, chamadas):
     processador.processar(SIMULACAO, _config())
     assert chamadas["credencial"] == ["invalida"]
     assert chamadas["finalizar"][0][0::3] == ("erro", "credencial")
+
+
+def test_pan_sem_tunel_avisa_computador_desconectado(monkeypatch, chamadas):
+    def robo(*args):
+        raise ComputadorDesconectado("O Pan recusou o acesso pela internet do servidor.")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["credencial"] == []
+    assert chamadas["finalizar"][0][3] == "computador"
 
 
 def test_fora_do_horario_nao_invalida_a_credencial(monkeypatch, chamadas):
