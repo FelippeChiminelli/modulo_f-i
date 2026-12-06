@@ -27,7 +27,10 @@ def digitos_nascimento(valor: str) -> str:
 
 
 def digitos_telefone(valor: str) -> str:
+    """Celular com DDD. Aceita o 55 na frente, como o CRM grava o telefone do lead."""
     digitos = re.sub(r"\D", "", valor or "")
+    if digitos.startswith("55") and len(digitos) in (12, 13):
+        digitos = digitos[2:]
     if len(digitos) not in (10, 11):
         raise ErroRobo("Informe o celular do cliente com DDD.")
     return digitos

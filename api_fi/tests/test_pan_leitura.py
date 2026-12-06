@@ -45,5 +45,6 @@ def test_sem_parcela_e_sem_recusa_falha():
 def test_nascimento_e_telefone():
     assert digitos_nascimento("1997-02-11") == "11021997"
     assert digitos_telefone("(47) 99787-0898") == "47997870898"
+    assert digitos_telefone("5547997870898") == "47997870898"
     with pytest.raises(ErroRobo):
         digitos_telefone("1234")

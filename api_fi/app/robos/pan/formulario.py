@@ -61,7 +61,10 @@ def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
     cpf = pagina.locator(s.CPF)
     digitar_texto(cpf, pedido.cpf, "CPF", forcar_clique=True)
     cpf.press("Enter")
-    pagina.wait_for_url(s.URL_COMPARADOR, timeout=20_000)
+    try:
+        pagina.wait_for_url(s.URL_COMPARADOR, timeout=20_000)
+    except TempoEsgotado as erro:
+        raise ErroRobo("O Pan não abriu o comparador depois do CPF") from erro
     pagina.get_by_text("Comparador de ofertas").wait_for()
 
     if not pedido.telefone:

@@ -4,7 +4,9 @@ Simula até o cartão de parcelas do comparador.
 Nunca abre Visualizar proposta, que segue para a contratação.
 """
 
+import logging
 import re
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -19,7 +21,10 @@ from app.robos.pan.formulario import preencher_e_simular
 from app.robos.pan.leitura import ler_ofertas
 from app.robos.tela import aviso_visivel, salvar_captura
 
+log = logging.getLogger(__name__)
+
 ESPERA_LOGIN_MS = 40_000
+ESPERA_TELA_MS = 45
 _AVISOS = ("[role='alert']", "[class*='error']", "[class*='invalid']")
 
 
@@ -45,6 +50,7 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "pan")
             raise
         except ErroPlaywright as erro:
+            log.warning("Portal do Pan interrompeu a simulação: %s", erro.message.splitlines()[0])
             falha = PortalIndisponivel("O portal do Pan não respondeu como esperado")
             falha.mensagem_banco = aviso_visivel(pagina, _AVISOS)
             salvar_captura(pagina, pasta_capturas, "pan")
@@ -74,7 +80,26 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         pagina.wait_for_url(s.URL_INICIO, timeout=ESPERA_LOGIN_MS)
     except TempoEsgotado as erro:
         raise _recusa_login(pagina) from erro
-    pagina.get_by_text("informe o CPF").wait_for()
+    _esperar_tela_inicial(pagina)
+
+
+def _esperar_tela_inicial(pagina: Page) -> None:
+    """O modal do agente cobre a frase do CPF. Qualquer um dos dois libera o robô."""
+    cpf = pagina.locator(s.CPF)
+    modal = pagina.locator(s.TITULO_AGENTE)
+    limite = time.monotonic() + ESPERA_TELA_MS
+    while time.monotonic() < limite:
+        if _visivel(modal) or _visivel(cpf):
+            return
+        pagina.wait_for_timeout(400)
+    raise ErroRobo("O Pan não abriu a tela para informar o CPF")
+
+
+def _visivel(campo) -> bool:
+    try:
+        return campo.count() > 0 and campo.first.is_visible()
+    except ErroPlaywright:
+        return False
 
 
 def _recusa_login(pagina: Page) -> Exception:
