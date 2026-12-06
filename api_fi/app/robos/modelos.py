@@ -11,6 +11,7 @@ class PedidoSimulacao(BaseModel):
     data_nascimento: str | None = None
     entrada: Decimal | None = None
     uf_licenciamento: str | None = None
+    telefone: str | None = None
     faixa_km: str | None = None
     versao: str | None = None
     empresa: str | None = None

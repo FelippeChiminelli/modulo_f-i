@@ -104,6 +104,7 @@ def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
         data_nascimento=negociacao.get("data_nascimento") or None,
         entrada=interpretar_valor_digitado(str(valor_entrada)) if valor_entrada else None,
         uf_licenciamento=negociacao.get("uf_licenciamento") or None,
+        telefone=negociacao.get("telefone") or None,
         faixa_km=negociacao.get("faixa_km") or None,
         versao=negociacao.get("versao") or None,
     )

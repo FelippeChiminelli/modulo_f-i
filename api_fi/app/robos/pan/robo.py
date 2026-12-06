@@ -1,0 +1,119 @@
+"""Robô do go!PAN Veículos.
+
+Simula até o cartão de parcelas do comparador.
+Nunca abre Visualizar proposta, que segue para a contratação.
+"""
+
+import re
+from contextlib import contextmanager
+from pathlib import Path
+
+from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Error as ErroPlaywright
+from playwright.sync_api import TimeoutError as TempoEsgotado
+from playwright.sync_api import sync_playwright
+
+from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.pan import seletores as s
+from app.robos.pan.formulario import preencher_e_simular
+from app.robos.pan.leitura import ler_ofertas
+from app.robos.tela import aviso_visivel, salvar_captura
+
+ESPERA_LOGIN_MS = 40_000
+_AVISOS = ("[role='alert']", "[class*='error']", "[class*='invalid']")
+
+
+def simular(
+    pedido: PedidoSimulacao,
+    usuario: str,
+    senha: str,
+    proxy_socks: str | None = None,
+    visivel: bool = False,
+    pasta_capturas: Path | None = None,
+    canal: str | None = None,
+) -> ResultadoSimulacao:
+    if not pedido.data_nascimento:
+        raise ErroRobo("Informe a data de nascimento do cliente.")
+    if not pedido.telefone:
+        raise ErroRobo("Informe o celular do cliente.")
+    with _navegador(proxy_socks, visivel, canal) as pagina:
+        try:
+            _entrar(pagina, usuario, senha)
+            return ler_ofertas(preencher_e_simular(pagina, pedido))
+        except ErroRobo as erro:
+            erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, _AVISOS)
+            salvar_captura(pagina, pasta_capturas, "pan")
+            raise
+        except ErroPlaywright as erro:
+            falha = PortalIndisponivel("O portal do Pan não respondeu como esperado")
+            falha.mensagem_banco = aviso_visivel(pagina, _AVISOS)
+            salvar_captura(pagina, pasta_capturas, "pan")
+            raise falha from erro
+
+
+def _entrar(pagina: Page, usuario: str, senha: str) -> None:
+    try:
+        pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
+    except ErroPlaywright as erro:
+        raise PortalIndisponivel(f"Portal do Pan não abriu: {erro.message.splitlines()[0]}") from erro
+    try:
+        pagina.locator(s.COOKIES).click(timeout=8_000)
+    except ErroPlaywright:
+        pass
+    login = pagina.locator(s.USUARIO)
+    login.click()
+    login.fill(re.sub(r"\D", "", usuario))
+    login.press("Tab")
+    senha_campo = pagina.locator(s.SENHA)
+    senha_campo.evaluate("el => el.removeAttribute('readonly')")
+    senha_campo.fill(senha)
+    entrar = pagina.get_by_role("button", name=s.BOTAO_ENTRAR)
+    expect(entrar).to_be_enabled(timeout=10_000)
+    entrar.click()
+    try:
+        pagina.wait_for_url(s.URL_INICIO, timeout=ESPERA_LOGIN_MS)
+    except TempoEsgotado as erro:
+        raise _recusa_login(pagina) from erro
+    pagina.get_by_text("informe o CPF").wait_for()
+
+
+def _recusa_login(pagina: Page) -> Exception:
+    aviso = aviso_visivel(pagina, _AVISOS) or ""
+    texto = f"{aviso} {pagina.locator('body').inner_text(timeout=2_000)}".casefold()
+    if any(trecho in texto for trecho in ("inválid", "invalida", "invalid", "incorret")):
+        erro = CredencialInvalida(aviso or "Usuário ou senha recusados pelo Pan")
+        erro.mensagem_banco = aviso or None
+        return erro
+    return PortalIndisponivel("Login no Pan não respondeu")
+
+
+@contextmanager
+def _navegador(proxy_socks: str | None, visivel: bool, canal: str | None):
+    with sync_playwright() as playwright:
+        navegador = playwright.chromium.launch(
+            channel=canal,
+            headless=not visivel,
+            proxy={"server": f"socks5://{proxy_socks}"} if proxy_socks else None,
+            args=["--disable-blink-features=AutomationControlled"],
+            ignore_default_args=["--enable-automation"],
+        )
+        try:
+            contexto = navegador.new_context(
+                locale="pt-BR",
+                timezone_id="America/Sao_Paulo",
+                viewport={"width": 1440, "height": 1600},
+                user_agent=_agente_sem_headless(navegador),
+            )
+            pagina = contexto.new_page()
+            pagina.set_default_timeout(ESPERA_LOGIN_MS)
+            yield pagina
+        finally:
+            navegador.close()
+
+
+def _agente_sem_headless(navegador: Browser) -> str:
+    pagina = navegador.new_page()
+    try:
+        return pagina.evaluate("navigator.userAgent").replace("HeadlessChrome", "Chrome")
+    finally:
+        pagina.close()
