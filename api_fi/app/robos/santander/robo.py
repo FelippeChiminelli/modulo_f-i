@@ -52,7 +52,8 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "santander")
             raise
         except ErroPlaywright as erro:
-            falha = PortalIndisponivel("O portal do Santander não respondeu como esperado")
+            motivo = erro.message.splitlines()[0][:180]
+            falha = PortalIndisponivel(f"O portal do Santander não respondeu como esperado. {motivo}")
             falha.mensagem_banco = aviso_visivel(pagina, ("[role='alert']", "mat-error"))
             salvar_captura(pagina, pasta_capturas, "santander")
             raise falha from erro

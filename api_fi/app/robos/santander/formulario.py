@@ -130,12 +130,16 @@ def _digitar_cpf(pagina: Page, cpf: str) -> None:
 
 
 def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
-    """O valor só entra pelo teclado do campo focado. O clique forçado deixa o input vazio."""
-    campo = pagina.locator(s.VALOR_VEICULO)
-    campo.wait_for(state="visible")
+    """O valor só entra pelo teclado do campo focado. Um clique coberto espera 40s e vira erro de portal."""
+    _dispensar_localizacao(pagina)
+    campo = pagina.locator(s.VALOR_VEICULO).first
+    try:
+        campo.wait_for(state="visible", timeout=15_000)
+    except TempoEsgotado as erro:
+        raise ErroRobo("O Santander não mostrou o valor do veículo.") from erro
     digitos = digitos_centavos(valor)
     for _ in range(2):
-        campo.click()
+        _focar_valor(campo)
         pagina.keyboard.press("Control+A")
         pagina.keyboard.press("Backspace")
         pagina.keyboard.type(digitos, delay=50)
@@ -144,6 +148,15 @@ def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
             return
     esperado = formatar_reais(valor).removeprefix("R$ ")
     raise ErroRobo(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
+
+
+def _focar_valor(campo) -> None:
+    campo.scroll_into_view_if_needed(timeout=5_000)
+    try:
+        campo.click(timeout=5_000)
+    except TempoEsgotado:
+        campo.click(force=True, timeout=5_000)
+    campo.focus()
 
 
 def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:

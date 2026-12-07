@@ -76,7 +76,7 @@ def _cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 
 def _condicoes(pagina: Page, pedido: PedidoSimulacao) -> None:
-    pagina.locator(f"[formcontrolname='{s.PRODUTO}']").wait_for()
+    pagina.locator(f"[formcontrolname='{s.PRODUTO}']").wait_for(timeout=15_000)
     _produto(pagina)
     _tabela(pagina)
     pagina.locator(s.PARCELA).first.wait_for(timeout=ESPERA_MS)
@@ -117,8 +117,8 @@ def _esperar_lista(pagina: Page, campo, lista) -> None:
     ultimo: ErroPlaywright | None = None
     for _ in range(2):
         _sem_spinner(pagina)
-        campo.click()
         try:
+            campo.click(timeout=8_000)
             lista.wait_for(timeout=8_000)
             lista.get_by_role("option").first.wait_for(timeout=8_000)
             return
@@ -132,7 +132,7 @@ def _sem_spinner(pagina: Page) -> None:
     if spinner.count() == 0:
         return
     try:
-        spinner.first.wait_for(state="hidden", timeout=ESPERA_MS)
+        spinner.first.wait_for(state="hidden", timeout=4_000)
     except ErroPlaywright:
         return
 
@@ -194,7 +194,7 @@ def _data(campo, iso: str) -> None:
         raise ErroRobo("Data de nascimento inválida.")
     ano, mes, dia = partes
     esperado = f"{dia}/{mes}/{ano}"
-    campo.click()
+    campo.click(timeout=8_000)
     campo.press("Escape")
     campo.press_sequentially(f"{dia}{mes}{ano}", delay=40)
     # O portal só grava a data no focusout, quando a máscara completa os 10 caracteres.

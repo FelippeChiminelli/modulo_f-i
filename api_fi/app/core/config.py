@@ -44,8 +44,8 @@ class ConfigWorker(ConfigBase):
 
     WORKER_CONCORRENCIA: int = 2
     WORKER_INTERVALO_SEGUNDOS: float = 2.0
-    # Uma simulação saudável termina em cerca de um minuto. Passou disso, o card mostra erro.
-    WORKER_LIMITE_SEGUNDOS: int = 180
+    # O Daycoval percorre vários selects. Três minutos cortava a simulação no meio.
+    WORKER_LIMITE_SEGUNDOS: int = 300
     # "chrome" usa o Google Chrome instalado; o BV bloqueia o Chromium do Playwright sem janela.
     WORKER_CANAL_NAVEGADOR: str | None = "chrome"
     WORKER_NAVEGADOR_VISIVEL: bool = False
