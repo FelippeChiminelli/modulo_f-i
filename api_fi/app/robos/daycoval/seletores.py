@@ -33,7 +33,9 @@ TABELA = "CodTabelaFinanciamento"
 VALOR = "VeiculoValor"
 ENTRADA = "VeiculoEntrada"
 VENCIMENTO = "VencimentoData"
+FINANCIADO = "VlrFinanciado"
 PARCELA = "p.parcela"
+BOTAO_RECALCULAR = "Recalcular parcela"
 
 # A categoria Leves usa o produto de leves. Utilitário fica de fora.
 PRODUTO_LEVES = "LEVES"

@@ -40,7 +40,10 @@ def simular(
     codigos = _codigos(campos_extras or {})
     _exigir_pedido(pedido)
     sessao = sessoes.chave("daycoval", usuario, proxy_socks)
-    with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, sessao=sessao) as pagina:
+    # O login só aparece depois que a imagem de capa carrega; bloquear imagens deixa a tela em branco.
+    with abrir_pagina(
+        proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, bloquear_recursos=False, sessao=sessao
+    ) as pagina:
         try:
             _entrar(pagina, usuario, senha)
             return ler_ofertas(preencher_e_simular(pagina, pedido, codigos))

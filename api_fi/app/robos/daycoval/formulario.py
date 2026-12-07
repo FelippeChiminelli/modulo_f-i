@@ -10,6 +10,7 @@ from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.daycoval import seletores as s
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
+from app.robos.daycoval.listas import abrir, clicar_opcao, sem_spinner
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.teclado import moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
@@ -27,7 +28,8 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao, codigos: dict[str
     _cliente(pagina, pedido)
     _condicoes(pagina, pedido)
     vencimento = pagina.locator(f"[formcontrolname='{s.VENCIMENTO}']").input_value()
-    return pagina.locator("body").inner_text() + f"\nVencimento: {vencimento}"
+    financiado = pagina.locator(f"[formcontrolname='{s.FINANCIADO}']").input_value().replace("R$", "").strip()
+    return pagina.locator("body").inner_text() + f"\nVencimento: {vencimento}\nValor Financiado R$ {financiado}"
 
 
 def _origem(pagina: Page, codigos: dict[str, str]) -> None:
@@ -85,89 +87,49 @@ def _condicoes(pagina: Page, pedido: PedidoSimulacao) -> None:
     if pedido.entrada is not None:
         mudou = _moeda(pagina, s.ENTRADA, pedido.entrada, "Entrada") or mudou
     if mudou:
+        _recalcular(pagina)
         _esperar_recalculo(pagina, antes)
+
+
+def _recalcular(pagina: Page) -> None:
+    """O portal só refaz as parcelas por este botão. Ele não grava proposta."""
+    botao = pagina.get_by_role("button", name=s.BOTAO_RECALCULAR)
+    if botao.count() == 0:
+        return
+    sem_spinner(pagina)
+    botao.first.click(timeout=10_000)
 
 
 def _codigo(pagina: Page, controle: str, codigo: str, nome: str) -> None:
     numero = int("".join(caractere for caractere in codigo if caractere.isdigit()))
-    opcoes = _abrir(pagina, controle, str(numero))
+    opcoes = abrir(pagina, controle, str(numero))
     achados = [opcao for opcao in opcoes if _mesmo_codigo(opcao, numero)]
     if len(achados) != 1:
         raise ErroRobo(f"O Daycoval não encontrou o {nome}.")
-    pagina.get_by_role("option", name=achados[0], exact=True).click()
+    clicar_opcao(pagina, controle, filtro=str(numero), escolha=achados[0])
 
 
 def _opcao(pagina: Page, controle: str, descricao: str, nome: str, filtro: str | None = None) -> None:
-    opcoes = _abrir(pagina, controle, filtro)
-    escolha = escolher(opcoes, descricao, nome)
-    pagina.get_by_role("option", name=escolha, exact=True).click()
-
-
-def _abrir(pagina: Page, controle: str, filtro: str | None) -> list[str]:
-    # O clique que abre a lista está no input. No componente de fora ele não dispara.
-    campo = pagina.locator(f"[formcontrolname='{controle}'] input")
-    lista = pagina.locator(".cdk-overlay-container [role='listbox']")
-    _esperar_lista(pagina, campo, lista)
-    if filtro:
-        _filtrar(pagina, filtro)
-    return [opcao.inner_text().strip() for opcao in lista.get_by_role("option").all()]
-
-
-def _esperar_lista(pagina: Page, campo, lista) -> None:
-    ultimo: ErroPlaywright | None = None
-    for _ in range(2):
-        _sem_spinner(pagina)
-        try:
-            campo.click(timeout=8_000)
-            lista.wait_for(timeout=8_000)
-            lista.get_by_role("option").first.wait_for(timeout=8_000)
-            return
-        except ErroPlaywright as erro:
-            ultimo = erro
-    raise ErroRobo("O Daycoval não abriu a lista.") from ultimo
-
-
-def _sem_spinner(pagina: Page) -> None:
-    spinner = pagina.locator(".spinner-container")
-    if spinner.count() == 0:
-        return
-    try:
-        spinner.first.wait_for(state="hidden", timeout=4_000)
-    except ErroPlaywright:
-        return
-
-
-def _filtrar(pagina: Page, filtro: str) -> None:
-    """A busca já recebe o foco ao abrir. Clicar nela recria o painel e a lista some."""
-    try:
-        pagina.wait_for_function(
-            """() => {
-                const ativo = document.activeElement;
-                return !!ativo && !!ativo.closest(".el-select-autocomplete__dropdown-menu");
-            }""",
-            timeout=3_000,
-        )
-    except ErroPlaywright:
-        return
-    pagina.keyboard.type(filtro, delay=20)
+    opcoes = abrir(pagina, controle, filtro)
+    clicar_opcao(pagina, controle, filtro, escolher(opcoes, descricao, nome))
 
 
 def _produto(pagina: Page) -> None:
-    opcoes = _abrir(pagina, s.PRODUTO, None)
+    opcoes = abrir(pagina, s.PRODUTO, None)
     leves = [opcao for opcao in opcoes if "LEVES" in opcao.upper() and "UTILIT" not in opcao.upper()]
     if len(leves) != 1:
         raise ErroRobo("O Daycoval não ofereceu um produto de leves.")
-    pagina.get_by_role("option", name=leves[0], exact=True).click()
+    clicar_opcao(pagina, s.PRODUTO, None, leves[0])
 
 
 def _tabela(pagina: Page) -> None:
-    opcoes = _abrir(pagina, s.TABELA, None)
+    opcoes = abrir(pagina, s.TABELA, None)
     if len(opcoes) == 1:
-        pagina.get_by_role("option", name=opcoes[0], exact=True).click()
+        clicar_opcao(pagina, s.TABELA, None, opcoes[0])
         return
     normais = [opcao for opcao in opcoes if "NORMAL" in opcao.upper()]
     if len(normais) == 1:
-        pagina.get_by_role("option", name=normais[0], exact=True).click()
+        clicar_opcao(pagina, s.TABELA, None, normais[0])
         return
     raise ErroRobo("O Daycoval listou mais de uma tabela: " + "; ".join(opcoes[:8]))
 
@@ -194,13 +156,21 @@ def _data(campo, iso: str) -> None:
         raise ErroRobo("Data de nascimento inválida.")
     ano, mes, dia = partes
     esperado = f"{dia}/{mes}/{ano}"
-    campo.click(timeout=8_000)
-    campo.press("Escape")
-    campo.press_sequentially(f"{dia}{mes}{ano}", delay=40)
-    # O portal só grava a data no focusout, quando a máscara completa os 10 caracteres.
-    campo.press("Tab")
-    if campo.input_value() != esperado:
-        raise ErroRobo(f"Data de nascimento ficou '{campo.input_value()}'.")
+    # Digitada tecla a tecla, a máscara perde dígitos ('19/97', '10/21/997'). Inserida de uma vez, não.
+    # Foco em vez de clique: o clique abre o calendário, que disputa o foco.
+    for _ in range(3):
+        sem_spinner(campo.page)
+        campo.focus()
+        campo.evaluate(
+            "(el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); }",
+            f"{dia}{mes}{ano}",
+        )
+        # O portal só grava a data no focusout, quando a máscara completa os 10 caracteres.
+        campo.press("Tab")
+        campo.page.wait_for_timeout(1_000)
+        if campo.input_value() == esperado:
+            return
+    raise ErroRobo(f"Data de nascimento ficou '{campo.input_value()}'.")
 
 
 def _esperar_recalculo(pagina: Page, antes: str) -> None:
