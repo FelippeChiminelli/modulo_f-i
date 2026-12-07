@@ -44,6 +44,8 @@ def simular(
     with abrir_pagina(
         proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, bloquear_recursos=False, sessao=sessao
     ) as pagina:
+        # Cada chamada do banner traz as imagens embutidas em base64: cerca de 8 MB pelo túnel, à toa.
+        pagina.route(s.ROTA_BANNER, lambda rota: rota.fulfill(json=s.BANNER_VAZIO))
         try:
             _entrar(pagina, usuario, senha)
             return ler_ofertas(preencher_e_simular(pagina, pedido, codigos))

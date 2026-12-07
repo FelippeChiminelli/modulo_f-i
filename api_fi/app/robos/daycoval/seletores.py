@@ -5,6 +5,8 @@ Cadastrar Proposta grava a operação no banco. Esse botão não é clicado.
 
 URL_LOGIN = "https://portalfinanceiraveiculos.com.br/login"
 URL_NOVA = "https://portalfinanceiraveiculos.com.br/simulacao/nova"
+ROTA_BANNER = "**/CMS/ListarBanner**"
+BANNER_VAZIO = {"SerializedObject": '{"Banners":[]}', "ErrorMessage": [], "IsResponseOk": True, "StatusCode": 200}
 
 EMAIL = "#email"
 SENHA = "#password"

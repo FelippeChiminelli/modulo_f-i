@@ -48,9 +48,15 @@ def simular(
         raise ErroRobo("Informe a data de nascimento do cliente.")
     if not pedido.telefone:
         raise ErroRobo("Informe o celular do cliente.")
-    # Sem bloquear imagens e fontes nem reaproveitar sessão: o Akamai do Pan desconfia de navegador incompleto.
+    # Sem bloquear, sem cache próprio e sem reaproveitar sessão: o Akamai do Pan desconfia de navegador incompleto.
     with abrir_pagina(
-        proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, bloquear_recursos=False
+        proxy_socks,
+        visivel,
+        canal,
+        espera_ms=ESPERA_LOGIN_MS,
+        viewport=VIEWPORT,
+        bloquear_recursos=False,
+        cache_estaticos=False,
     ) as pagina:
         try:
             _entrar(pagina, usuario, senha, bool(proxy_socks))

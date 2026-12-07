@@ -16,7 +16,7 @@ from typing import Any, Iterator
 from playwright.sync_api import Browser, Page, Playwright, Route, sync_playwright
 from playwright.sync_api import Error as ErroPlaywright
 
-from app.robos import sessoes
+from app.robos import estaticos, sessoes
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,7 @@ def abrir_pagina(
     espera_ms: int,
     viewport: dict[str, int] | None = None,
     bloquear_recursos: bool = True,
+    cache_estaticos: bool = True,
     sessao: str | None = None,
 ) -> Iterator[Page]:
     """Página nova num contexto isolado. Com `sessao`, começa com os cookies do último login e,
@@ -66,8 +67,8 @@ def abrir_pagina(
         opcoes["storage_state"] = estado
     contexto = aberto.navegador.new_context(**opcoes)
     try:
-        if bloquear_recursos:
-            contexto.route("**/*", _filtrar)
+        if bloquear_recursos or cache_estaticos:
+            contexto.route("**/*", lambda rota: _filtrar(rota, bloquear_recursos, cache_estaticos))
         else:
             contexto.route(RASTREADORES, lambda rota: rota.abort())
         pagina = contexto.new_page()
@@ -128,11 +129,11 @@ def _agente_sem_headless(navegador: Browser) -> str:
         pagina.close()
 
 
-def _filtrar(rota: Route) -> None:
+def _filtrar(rota: Route, bloquear_recursos: bool, cache_estaticos: bool) -> None:
     pedido = rota.request
-    if pedido.resource_type in TIPOS_BLOQUEADOS or RASTREADORES.search(pedido.url):
+    if RASTREADORES.search(pedido.url) or (bloquear_recursos and pedido.resource_type in TIPOS_BLOQUEADOS):
         rota.abort()
-    else:
+    elif not (cache_estaticos and estaticos.servir(rota)):
         rota.fallback()
 
 
