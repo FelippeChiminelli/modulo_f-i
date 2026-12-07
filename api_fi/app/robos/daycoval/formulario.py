@@ -69,7 +69,7 @@ def _combustivel(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 
 def _cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
-    campo = pagina.locator("el-date-picker input")
+    campo = pagina.locator("[formcontrolname='DataNascimento'] input")
     campo.wait_for()
     _data(campo, pedido.data_nascimento or "")
     _opcao(pagina, s.UF, pedido.uf_licenciamento or "", "UF", pedido.uf_licenciamento)
@@ -193,12 +193,13 @@ def _data(campo, iso: str) -> None:
     if len(partes) != 3:
         raise ErroRobo("Data de nascimento inválida.")
     ano, mes, dia = partes
+    esperado = f"{dia}/{mes}/{ano}"
     campo.click()
-    campo.evaluate("el => { el.focus(); el.setSelectionRange(0, el.value.length); }")
-    campo.press("Backspace")
-    for digito in f"{dia}{mes}{ano}":
-        pressionar_tecla(campo, digito)
-    if campo.input_value() != f"{dia}/{mes}/{ano}":
+    campo.press("Escape")
+    campo.press_sequentially(f"{dia}{mes}{ano}", delay=40)
+    # O portal só grava a data no focusout, quando a máscara completa os 10 caracteres.
+    campo.press("Tab")
+    if campo.input_value() != esperado:
         raise ErroRobo(f"Data de nascimento ficou '{campo.input_value()}'.")
 
 

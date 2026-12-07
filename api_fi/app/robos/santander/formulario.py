@@ -12,8 +12,8 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.santander import seletores as s
 from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
-from app.robos.teclado import digitar_moeda, limpar_campo, moeda_confere, pressionar_tecla
-from app.robos.valores import formatar_reais
+from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
+from app.robos.valores import digitos_centavos, formatar_reais
 
 ESPERA_VEICULO_MS = 25_000
 
@@ -40,9 +40,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
     _esperar_carga(pagina)
     veiculo = nome_do_veiculo(pagina.locator("body").inner_text())
-    digitar_moeda(
-        pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo", forcar_clique=True
-    )
+    _digitar_valor_veiculo(pagina, pedido.valor_veiculo)
     botao = pagina.get_by_role("button", name=s.BOTAO_CONCORDAR)
     try:
         expect(botao).to_be_enabled(timeout=10_000)
@@ -129,6 +127,23 @@ def _digitar_cpf(pagina: Page, cpf: str) -> None:
     campo.click(force=True)
     campo.press_sequentially(cpf, delay=40)
     pagina.keyboard.press("Tab")
+
+
+def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
+    """O valor só entra pelo teclado do campo focado. O clique forçado deixa o input vazio."""
+    campo = pagina.locator(s.VALOR_VEICULO)
+    campo.wait_for(state="visible")
+    digitos = digitos_centavos(valor)
+    for _ in range(2):
+        campo.click()
+        pagina.keyboard.press("Control+A")
+        pagina.keyboard.press("Backspace")
+        pagina.keyboard.type(digitos, delay=50)
+        pagina.keyboard.press("Tab")
+        if moeda_confere(campo.input_value(), valor):
+            return
+    esperado = formatar_reais(valor).removeprefix("R$ ")
+    raise ErroRobo(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
 
 
 def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:
