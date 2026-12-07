@@ -60,6 +60,12 @@ def test_recusa_sem_parcela():
     assert resultado.status == "reprovado"
 
 
+def test_cpf_recusado_na_primeira_etapa():
+    resultado = ler_ofertas("CPF não alcançou os requisitos para o financiamento.")
+    assert resultado.status == "reprovado"
+    assert resultado.mensagem == "CPF não alcançou os requisitos para o financiamento."
+
+
 def test_sem_parcela_e_sem_recusa_falha():
     with pytest.raises(ErroRobo):
         ler_ofertas("Simulação de financiamento")

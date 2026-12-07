@@ -25,10 +25,11 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     pagina.locator(s.NASCIMENTO).wait_for(state="attached", timeout=20_000)
     _fechar_simulacoes_anteriores(pagina)
     digitos = digitos_nascimento(pedido.data_nascimento or "")
-    _digitar_mascara(pagina, pagina.locator(s.NASCIMENTO), digitos)
-    esperada = f"{digitos[:2]}/{digitos[2:4]}/{digitos[4:]}"
-    if pagina.locator(s.NASCIMENTO).input_value() != esperada:
-        raise ErroRobo("O Santander não aceitou a data de nascimento")
+    if not _nascimento_ja_conhecido(pagina, digitos):
+        _digitar_mascara(pagina, pagina.locator(s.NASCIMENTO), digitos)
+        esperada = f"{digitos[:2]}/{digitos[2:4]}/{digitos[4:]}"
+        if pagina.locator(s.NASCIMENTO).input_value() != esperada:
+            raise ErroRobo("O Santander não aceitou a data de nascimento")
     pagina.get_by_text(s.BUSCA_PLACA, exact=True).click(force=True)
     placa = pagina.locator(s.PLACA)
     placa.wait_for()
@@ -53,6 +54,13 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     _confirmar_licenciamento(pagina)
     pagina.wait_for_url(s.URL_OFERTAS, timeout=40_000)
     return veiculo
+
+
+def _nascimento_ja_conhecido(pagina: Page, digitos: str) -> bool:
+    """Cliente que o Santander já conhece vem com a data mascarada, ex.: xx/xx/xx78."""
+    pagina.wait_for_timeout(800)
+    atual = pagina.locator(s.NASCIMENTO).input_value().strip().casefold()
+    return bool(re.fullmatch(r"x{2}/x{2}/x{2}\d{2}", atual)) and atual[-2:] == digitos[-2:]
 
 
 def preencher_entrada(pagina: Page, entrada: Decimal) -> None:

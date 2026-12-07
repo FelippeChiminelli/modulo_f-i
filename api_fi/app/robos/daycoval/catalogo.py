@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import ErroRobo, VersaoAmbigua
 
 
 def texto_combustivel(estoque: str) -> str:
@@ -29,7 +29,7 @@ def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
 
     alvo = _normalizar(descricao)
     if not alvo:
-        raise _ambiguo(nome, limpas)
+        raise _ambiguo(nome, limpas, descricao)
 
     contidas = [opcao for opcao in limpas if _normalizar(opcao) and _normalizar(opcao) in alvo]
     if not contidas:
@@ -43,7 +43,7 @@ def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
     por_palavras = _por_palavras(limpas, descricao)
     if por_palavras:
         return por_palavras
-    raise _ambiguo(nome, limpas)
+    raise _ambiguo(nome, limpas, descricao)
 
 
 def _por_palavras(opcoes: list[str], descricao: str) -> str | None:
@@ -68,9 +68,20 @@ def _palavras(texto: str) -> set[str]:
     return set(re.findall(r"[A-Z0-9]+", sem_acento.upper()))
 
 
-def _ambiguo(nome: str, opcoes: list[str]) -> ErroRobo:
+def _ambiguo(nome: str, opcoes: list[str], descricao: str) -> ErroRobo:
+    if nome == "versão":
+        # Aut. e Mec. costumam ter o mesmo nome no estoque: só o vendedor sabe qual é.
+        return VersaoAmbigua(_parecidas(opcoes, descricao))
     lista = "; ".join(opcoes[:12])
     return ErroRobo(f"O Daycoval listou mais de uma opção de {nome}: {lista}")
+
+
+def _parecidas(opcoes: list[str], descricao: str) -> list[str]:
+    """As opções que mais compartilham palavras com o estoque; sem nenhuma em comum, todas."""
+    presentes = _palavras(descricao)
+    pontos = {opcao: len(_palavras(opcao) & presentes) for opcao in opcoes}
+    melhor = max(pontos.values(), default=0)
+    return [opcao for opcao in opcoes if pontos[opcao] == melhor] if melhor else opcoes
 
 
 def _normalizar(texto: str) -> str:

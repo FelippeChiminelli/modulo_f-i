@@ -37,6 +37,13 @@ def test_recusa_sem_parcela():
     assert resultado.status == "reprovado"
 
 
+def test_janela_de_proposta_recusada():
+    texto = "Proposta recusada. Não conseguimos aprovar o crédito com as condições digitadas."
+    resultado = ler_ofertas(texto)
+    assert resultado.status == "reprovado"
+    assert resultado.mensagem == texto
+
+
 def test_sem_parcela_e_sem_recusa_falha():
     with pytest.raises(ErroRobo):
         ler_ofertas("Comparador de ofertas ainda vazio")

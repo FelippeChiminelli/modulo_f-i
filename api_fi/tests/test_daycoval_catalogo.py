@@ -1,7 +1,7 @@
 import pytest
 
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import ErroRobo, VersaoAmbigua
 
 MODELOS = ["Frontier", "KICKS", "MARCH", "Sentra", "VERSA"]
 VERSOES = [
@@ -20,9 +20,28 @@ def test_escolhe_a_versao_quando_o_texto_aparece_inteiro():
     assert escolher(VERSOES, descricao, "versão") == "SV 1.6 16V FlexStar 5p Aut."
 
 
-def test_lista_as_versoes_quando_o_estoque_nao_decide():
-    with pytest.raises(ErroRobo, match="SV 1.6"):
+def test_pede_a_versao_ao_vendedor_quando_o_estoque_nao_decide():
+    with pytest.raises(VersaoAmbigua) as erro:
         escolher(VERSOES, "Kicks Sense 1.6 16V Flex Aut.", "versão")
+    assert erro.value.opcoes == ["S 1.6 16V Flex 5p Aut."]
+
+
+def test_oferece_so_as_versoes_parecidas_com_o_estoque():
+    opcoes = [
+        "FREESTYLE 1.5 12V Flex 5p Aut.",
+        "SE 1.5 12V Flex 5p Aut.",
+        "SE 1.5 12V Flex 5p Mec.",
+        "SE 2.0 16V Flex 5p Aut.",
+        "TITANIUM 2.0 16V Flex 5p Aut.",
+    ]
+    with pytest.raises(VersaoAmbigua) as erro:
+        escolher(opcoes, "ECOSPORT SE 1.5", "versão")
+    assert erro.value.opcoes == ["SE 1.5 12V Flex 5p Aut.", "SE 1.5 12V Flex 5p Mec."]
+
+
+def test_marca_ambigua_continua_sendo_erro():
+    with pytest.raises(ErroRobo, match="mais de uma opção de marca"):
+        escolher(["FORD", "FIAT"], "", "marca")
 
 
 def test_escolhe_o_hatch_manual_quando_o_estoque_diz_mec():

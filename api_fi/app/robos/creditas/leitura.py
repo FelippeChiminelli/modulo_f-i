@@ -7,7 +7,7 @@ from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
-_RECUSA = re.compile(r"fora da pol[íi]tica|reprovad|negad|sem oferta", re.IGNORECASE)
+_RECUSA = re.compile(r"fora da pol[íi]tica|reprovad|negad|sem oferta|n[ãa]o alcan[çc]ou os requisitos", re.IGNORECASE)
 _TARIFAS = (
     ("Tarifa de cadastro", r"Tarifa de cadastro\s+R\$\s*[\d.]+,\d{2}"),
     ("Despesas de registro", r"Despesas de registro\s+R\$\s*[\d.]+,\d{2}"),

@@ -23,16 +23,26 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
         raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
     _fechar_pesquisa(pagina)
     pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
-    _informar_cpf(pagina, pedido.cpf)
+    recusa = _informar_cpf(pagina, pedido.cpf)
+    if recusa:
+        return recusa
     modelo = _informar_veiculo(pagina, pedido)
     return _condicoes(pagina, pedido, modelo)
 
 
-def _informar_cpf(pagina: Page, cpf: str) -> None:
+def _informar_cpf(pagina: Page, cpf: str) -> str | None:
+    """Devolve o aviso da Creditas quando ela recusa o CPF já nesta etapa."""
     campo = pagina.locator(s.CPF)
     campo.wait_for(state="visible", timeout=ESPERA_ETAPA_MS)
     digitar_texto(campo, cpf, "CPF")
-    _continuar(pagina, "**/pre-qualificacao", "A Creditas não abriu os dados do veículo.")
+    try:
+        _continuar(pagina, "**/pre-qualificacao", "A Creditas não abriu os dados do veículo.")
+    except ErroRobo:
+        recusa = pagina.get_by_text(s.RECUSA_CPF)
+        if recusa.count() and recusa.first.is_visible():
+            return recusa.first.inner_text().strip()
+        raise
+    return None
 
 
 def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:

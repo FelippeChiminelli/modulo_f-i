@@ -153,13 +153,22 @@ def _digitar_reais(campo, valor: Decimal, nome: str) -> None:
 def _simular(pagina: Page, valor: Decimal) -> str:
     propostas = pagina.get_by_role("button", name=s.BOTAO_VER_PROPOSTA)
     antes = propostas.count()
+    recusa = pagina.get_by_text(s.TITULO_RECUSA, exact=True)
     pagina.get_by_role("button", name=s.BOTAO_SIMULAR).click()
     limite = time.monotonic() + ESPERA_SIMULACAO_MS / 1000
     while time.monotonic() < limite:
         if propostas.count() > antes:
             return _texto_do_cartao(pagina, valor)
+        if recusa.count() and recusa.first.is_visible():
+            return _texto_da_recusa(recusa.first)
         pagina.wait_for_timeout(500)
     raise ErroRobo("O Pan não mostrou a oferta")
+
+
+def _texto_da_recusa(titulo) -> str:
+    """Título e explicação da janela de recusa, sem os botões."""
+    explicacao = titulo.evaluate("el => el.nextElementSibling ? el.nextElementSibling.innerText : ''")
+    return f"{titulo.inner_text().strip()}. {' '.join(explicacao.split())}".strip()
 
 
 def _texto_do_cartao(pagina: Page, valor: Decimal) -> str:

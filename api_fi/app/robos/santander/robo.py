@@ -84,7 +84,16 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
 def _escolher_loja(pagina: Page, empresa: str) -> None:
     if "select-store" not in pagina.url:
         return
-    pagina.locator(s.LOJA).click()
+    loja = pagina.locator(s.LOJA)
+    loja.wait_for(timeout=ESPERA_LOGIN_MS)
+    # Vendedor de uma loja só: o portal preenche a loja e segue sozinho para o início.
+    if loja.input_value().strip():
+        try:
+            pagina.wait_for_url(s.URL_INICIO, timeout=10_000)
+            return
+        except TempoEsgotado:
+            pass
+    loja.click()
     pagina.locator("mat-option").first.wait_for()
     opcoes = [" ".join(texto.split()) for texto in pagina.locator("mat-option").all_inner_texts()]
     escolha = escolher_loja(opcoes, empresa)

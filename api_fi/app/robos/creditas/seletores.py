@@ -4,6 +4,8 @@ Iniciar financiamento segue para o crédito. Simular novamente abre outra propos
 Nenhum dos dois é clicado.
 """
 
+import re
+
 URL_LOGIN = "https://autofin.prod.creditas.io/sign-in"
 
 USUARIO = "#username"
@@ -13,6 +15,7 @@ BOTAO_NOVA = "Nova simulação"
 BOTAO_CONTINUAR = "Continuar"
 
 CPF = "#CPF"
+RECUSA_CPF = re.compile(r"n[ãa]o alcan[çc]ou os requisitos", re.IGNORECASE)
 PLACA = "#plate"
 MODELO = "[name='model']"
 UF = "[name='licensingState']"
