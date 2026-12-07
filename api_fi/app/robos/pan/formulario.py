@@ -19,6 +19,7 @@ from app.robos.valores import formatar_reais
 
 ESPERA_VEICULO_MS = 15_000
 ESPERA_SIMULACAO_MS = 60_000
+ESPERA_PRAZOS_MS = 5_000
 
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
@@ -162,24 +163,34 @@ def _simular(pagina: Page, valor: Decimal) -> str:
 
 
 def _texto_do_cartao(pagina: Page, valor: Decimal) -> str:
+    """A lista de prazos do cartão chega depois do botão; sem esperar, só sai o prazo exibido."""
+    limite = time.monotonic() + ESPERA_PRAZOS_MS / 1000
+    while True:
+        cartao, tem_prazos = _ler_cartao(pagina, valor)
+        if tem_prazos or time.monotonic() >= limite:
+            return cartao
+        pagina.wait_for_timeout(300)
+
+
+def _ler_cartao(pagina: Page, valor: Decimal) -> tuple[str, bool]:
     cartoes = pagina.evaluate(
         """() => [...document.querySelectorAll('button')]
             .filter(botao => (botao.innerText || '').trim() === 'Visualizar proposta')
             .map(botao => {
                 let el = botao.parentElement
                 while (el && !el.querySelector('#saleValue')) el = el.parentElement
-                if (!el) return ''
+                if (!el) return {texto: '', opcoes: ''}
                 const venda = el.querySelector('#saleValue')?.value || ''
                 const entrada = el.querySelector('#requestedEntry')?.value || ''
                 const combo = el.querySelector("[aria-controls='listbox-installment']")?.value || ''
                 const opcoes = [...el.querySelectorAll('[role=option]')].map(o => (o.innerText || '').trim()).join(' ')
-                return `${el.innerText} Entrada: ${entrada} Venda: ${venda} ${combo} ${opcoes}`
+                return {texto: `${el.innerText} Entrada: ${entrada} Venda: ${venda} ${combo} ${opcoes}`, opcoes}
             })"""
     )
     esperado = formatar_reais(valor.quantize(Decimal("1"))).removeprefix("R$ ")
     for cartao in cartoes:
-        if esperado in cartao.replace("\xa0", " "):
-            return cartao
-    if cartoes and cartoes[0]:
-        return cartoes[0]
+        if esperado in cartao["texto"].replace("\xa0", " "):
+            return cartao["texto"], bool(cartao["opcoes"].strip())
+    if cartoes and cartoes[0]["texto"]:
+        return cartoes[0]["texto"], bool(cartoes[0]["opcoes"].strip())
     raise ErroRobo("O Pan não mostrou a oferta desta simulação")
