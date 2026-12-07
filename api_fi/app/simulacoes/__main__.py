@@ -10,6 +10,7 @@ import threading
 import time
 
 from app.core.config import ConfigWorker, get_config_worker
+from app.core.supabase_client import descartar_supabase
 from app.robos.navegador import fechar_navegador
 from app.simulacoes import repositorio
 from app.simulacoes.processador import ERRO_INESPERADO, processar
@@ -46,8 +47,9 @@ def main() -> None:
 def _encerrar_travadas(config: ConfigWorker) -> None:
     try:
         encerradas = repositorio.expirar_travadas(config.WORKER_LIMITE_SEGUNDOS)
-    except Exception:
-        log.exception("Falha ao encerrar simulações travadas")
+    except Exception as erro:
+        log.warning("Falha ao encerrar simulações travadas: %r", erro)
+        descartar_supabase()
         return
     if encerradas:
         log.info("%d simulação(ões) encerrada(s) por tempo esgotado", encerradas)
@@ -64,8 +66,9 @@ def _atender_fila(config: ConfigWorker, parar: threading.Event, worker_id: str) 
     while not parar.is_set():
         try:
             simulacao = repositorio.reservar_simulacao(worker_id)
-        except Exception:
-            log.exception("Falha ao consultar a fila")
+        except Exception as erro:
+            log.warning("Falha ao consultar a fila: %r", erro)
+            descartar_supabase()
             simulacao = None
         if simulacao is None:
             parar.wait(config.WORKER_INTERVALO_SEGUNDOS)
