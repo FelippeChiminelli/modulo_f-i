@@ -29,7 +29,7 @@ def pressionar_tecla(campo, tecla: str) -> None:
 
 def limpar_campo(campo, forcar_clique: bool = False) -> None:
     campo.click(force=forcar_clique)
-    campo.press("Control+A")
+    campo.press("ControlOrMeta+A")
     campo.press("Backspace")
 
 

@@ -4,13 +4,13 @@ Para na tela de condições: nunca aciona "Seguir com a simulação", que leva �
 """
 
 import re
-from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Browser, Locator, Page, sync_playwright
+from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import sessoes
 from app.robos.bv import seletores as s
 from app.robos.bv.leitura import (
     ler_recusa_login,
@@ -24,7 +24,8 @@ from app.robos.modelos import (
     ResultadoSimulacao,
     VersaoAmbigua,
 )
-from app.robos.tela import aviso_visivel, salvar_captura
+from app.robos.navegador import abrir_pagina
+from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
 from app.robos.valores import digitos_centavos, formatar_reais
 
 ESPERA_PADRAO_MS = 30_000
@@ -32,6 +33,7 @@ ESPERA_RESULTADO_MS = 90_000
 ESPERA_COOKIES_MS = 10_000
 ATRASO_DIGITACAO_MS = 60
 _RESULTADO_REPROVADO = re.compile(r"reprovad|recusad|não aprovad|sem oferta", re.IGNORECASE)
+_AREA_LOGADA = re.compile(r"ng-ppar-base-dashboard|ng15-ppar-base-portal")
 
 
 def simular(
@@ -47,7 +49,8 @@ def simular(
 
     canal="chrome" usa o Google Chrome instalado em vez do Chromium do Playwright.
     """
-    with _navegador(proxy_socks, visivel, canal) as pagina:
+    sessao = sessoes.chave("bv", usuario, proxy_socks)
+    with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_PADRAO_MS, sessao=sessao) as pagina:
         try:
             _entrar(pagina, usuario, senha)
             _preencher_cliente(pagina, pedido.cpf)
@@ -66,45 +69,14 @@ def simular(
             raise falha from erro
 
 
-@contextmanager
-def _navegador(proxy_socks: str | None, visivel: bool, canal: str | None):
-    with sync_playwright() as playwright:
-        navegador = playwright.chromium.launch(
-            channel=canal,
-            headless=not visivel,
-            proxy={"server": f"socks5://{proxy_socks}"} if proxy_socks else None,
-            args=["--disable-blink-features=AutomationControlled"],
-            ignore_default_args=["--enable-automation"],
-        )
-        try:
-            contexto = navegador.new_context(
-                locale="pt-BR",
-                timezone_id="America/Sao_Paulo",
-                user_agent=_agente_sem_headless(navegador),
-            )
-            contexto.route(s.ROTAS_BLOQUEADAS, lambda rota: rota.abort())
-            pagina = contexto.new_page()
-            pagina.set_default_timeout(ESPERA_PADRAO_MS)
-            yield pagina
-        finally:
-            navegador.close()
-
-
-def _agente_sem_headless(navegador: Browser) -> str:
-    """O BV derruba a conexão (ERR_HTTP2_PROTOCOL_ERROR) quando o user agent contém HeadlessChrome."""
-    pagina = navegador.new_page()
-    try:
-        return pagina.evaluate("navigator.userAgent").replace("HeadlessChrome", "Chrome")
-    finally:
-        pagina.close()
-
-
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.goto(s.URL_LOGIN)
     except ErroPlaywright as erro:
         raise PortalIndisponivel(f"Portal BV não abriu: {erro.message.splitlines()[0]}") from erro
 
+    if ja_logado(pagina, pagina.get_by_role("textbox", name="Usuário"), _AREA_LOGADA):
+        return
     _aceitar_cookies(pagina)
     for nome, valor in (("Usuário", usuario), ("Senha", senha)):
         campo = pagina.get_by_role("textbox", name=nome)

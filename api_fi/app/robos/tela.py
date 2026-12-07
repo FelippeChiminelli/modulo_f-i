@@ -1,10 +1,12 @@
 """Utilidades de tela compartilhadas pelos robôs dos bancos."""
 
+import re
+import time
 from datetime import datetime
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 
 TAMANHO_MAXIMO_AVISO = 500
 
@@ -21,6 +23,22 @@ def aviso_visivel(pagina: Page, seletores: tuple[str, ...]) -> str | None:
         except ErroPlaywright:
             continue
     return None
+
+
+def ja_logado(pagina: Page, campo_login: Locator, area_logada: re.Pattern[str], espera_ms: int = 15_000) -> bool:
+    """Com a sessão guardada, o portal pula do login para a área logada logo depois de carregar.
+    Espera o que vier primeiro: o campo de login (False) ou o endereço da área logada (True)."""
+    limite = time.monotonic() + espera_ms / 1000
+    while time.monotonic() < limite:
+        if area_logada.search(pagina.url):
+            return True
+        try:
+            if campo_login.first.is_visible():
+                return False
+        except ErroPlaywright:
+            pass
+        pagina.wait_for_timeout(250)
+    return False
 
 
 def salvar_captura(pagina: Page, pasta: Path | None, prefixo: str) -> None:

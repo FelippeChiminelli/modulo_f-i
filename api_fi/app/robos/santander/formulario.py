@@ -143,7 +143,7 @@ def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
     digitos = digitos_centavos(valor)
     for _ in range(2):
         _focar_valor(campo)
-        pagina.keyboard.press("Control+A")
+        pagina.keyboard.press("ControlOrMeta+A")
         pagina.keyboard.press("Backspace")
         pagina.keyboard.type(digitos, delay=50)
         pagina.keyboard.press("Tab")
@@ -164,7 +164,7 @@ def _focar_valor(campo) -> None:
 
 def _digitar_mascara(pagina: Page, campo, digitos: str) -> None:
     campo.click(force=True)
-    pagina.keyboard.press("Control+A")
+    pagina.keyboard.press("ControlOrMeta+A")
     pagina.keyboard.type(digitos, delay=60)
     pagina.keyboard.press("Tab")
 

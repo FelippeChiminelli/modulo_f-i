@@ -1,7 +1,7 @@
 """Worker da fila de simulações: uv run --extra robo python -m app.simulacoes
 
 Cada thread reserva uma simulação por vez; com WORKER_CONCORRENCIA=2 dois bancos
-(ou dois vendedores) simulam em paralelo, cada um no seu navegador.
+(ou dois vendedores) simulam em paralelo. Cada thread mantém o próprio navegador aberto.
 """
 
 import logging
@@ -10,6 +10,7 @@ import threading
 import time
 
 from app.core.config import ConfigWorker, get_config_worker
+from app.robos.navegador import fechar_navegador
 from app.simulacoes import repositorio
 from app.simulacoes.processador import ERRO_INESPERADO, processar
 
@@ -53,6 +54,13 @@ def _encerrar_travadas(config: ConfigWorker) -> None:
 
 
 def _laco(config: ConfigWorker, parar: threading.Event, worker_id: str) -> None:
+    try:
+        _atender_fila(config, parar, worker_id)
+    finally:
+        fechar_navegador()
+
+
+def _atender_fila(config: ConfigWorker, parar: threading.Event, worker_id: str) -> None:
     while not parar.is_set():
         try:
             simulacao = repositorio.reservar_simulacao(worker_id)

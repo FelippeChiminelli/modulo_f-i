@@ -7,13 +7,11 @@ Nunca abre Visualizar proposta, que segue para a contratação.
 import logging
 import re
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
-from playwright.sync_api import Browser, Page, expect
 from playwright.sync_api import Error as ErroPlaywright
+from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
-from playwright.sync_api import sync_playwright
 
 from app.robos.modelos import (
     ComputadorDesconectado,
@@ -26,11 +24,13 @@ from app.robos.modelos import (
 from app.robos.pan import seletores as s
 from app.robos.pan.formulario import preencher_e_simular
 from app.robos.pan.leitura import ler_ofertas
+from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
 
 log = logging.getLogger(__name__)
 
 ESPERA_LOGIN_MS = 40_000
+VIEWPORT = {"width": 1440, "height": 1600}
 ESPERA_TELA_MS = 45
 _AVISOS = ("[role='alert']", "[class*='error']", "[class*='invalid']")
 
@@ -48,7 +48,10 @@ def simular(
         raise ErroRobo("Informe a data de nascimento do cliente.")
     if not pedido.telefone:
         raise ErroRobo("Informe o celular do cliente.")
-    with _navegador(proxy_socks, visivel, canal) as pagina:
+    # Sem bloquear imagens e fontes nem reaproveitar sessão: o Akamai do Pan desconfia de navegador incompleto.
+    with abrir_pagina(
+        proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, bloquear_recursos=False
+    ) as pagina:
         try:
             _entrar(pagina, usuario, senha, bool(proxy_socks))
             return ler_ofertas(preencher_e_simular(pagina, pedido))
@@ -157,35 +160,3 @@ def _recusa_login(pagina: Page) -> Exception:
         erro.mensagem_banco = aviso or None
         return erro
     return PortalIndisponivel("Login no Pan não respondeu")
-
-
-@contextmanager
-def _navegador(proxy_socks: str | None, visivel: bool, canal: str | None):
-    with sync_playwright() as playwright:
-        navegador = playwright.chromium.launch(
-            channel=canal,
-            headless=not visivel,
-            proxy={"server": f"socks5://{proxy_socks}"} if proxy_socks else None,
-            args=["--disable-blink-features=AutomationControlled"],
-            ignore_default_args=["--enable-automation"],
-        )
-        try:
-            contexto = navegador.new_context(
-                locale="pt-BR",
-                timezone_id="America/Sao_Paulo",
-                viewport={"width": 1440, "height": 1600},
-                user_agent=_agente_sem_headless(navegador),
-            )
-            pagina = contexto.new_page()
-            pagina.set_default_timeout(ESPERA_LOGIN_MS)
-            yield pagina
-        finally:
-            navegador.close()
-
-
-def _agente_sem_headless(navegador: Browser) -> str:
-    pagina = navegador.new_page()
-    try:
-        return pagina.evaluate("navigator.userAgent").replace("HeadlessChrome", "Chrome")
-    finally:
-        pagina.close()

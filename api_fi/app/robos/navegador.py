@@ -1,0 +1,143 @@
+"""Navegador compartilhado pelos robôs.
+
+Cada thread do worker deixa um Chromium aberto e cria, por simulação, um contexto: uma janela
+isolada, com cookies, cache e proxy próprios. Abrir o processo custa segundos e centenas de MB;
+o contexto custa milissegundos. O Playwright síncrono não pode ser usado entre threads, por isso
+um navegador por thread.
+"""
+
+import logging
+import re
+import threading
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Iterator
+
+from playwright.sync_api import Browser, Page, Playwright, Route, sync_playwright
+from playwright.sync_api import Error as ErroPlaywright
+
+from app.robos import sessoes
+
+log = logging.getLogger(__name__)
+
+# O Chromium acumula memória com o uso; renovar o processo de tempos em tempos limpa isso.
+SIMULACOES_POR_NAVEGADOR = 40
+# Fontes ficam liberadas: os portais desenham os ícones com fonte, e sem ela o ícone vira palavra e a tela muda.
+TIPOS_BLOQUEADOS = frozenset({"image", "media"})
+RASTREADORES = re.compile(
+    r"hotjar\.(com|io)|google-analytics\.com|googletagmanager\.com|doubleclick\.net"
+    r"|facebook\.(com|net)|clarity\.ms|analytics\.tiktok\.com"
+)
+
+
+@dataclass
+class _Aberto:
+    playwright: Playwright
+    navegador: Browser
+    modo: tuple[bool, str | None]
+    agente: str
+    usos: int = 0
+
+
+_local = threading.local()
+
+
+@contextmanager
+def abrir_pagina(
+    proxy_socks: str | None,
+    visivel: bool,
+    canal: str | None,
+    *,
+    espera_ms: int,
+    viewport: dict[str, int] | None = None,
+    bloquear_recursos: bool = True,
+    sessao: str | None = None,
+) -> Iterator[Page]:
+    """Página nova num contexto isolado. Com `sessao`, começa com os cookies do último login e,
+    se a simulação terminar sem erro, guarda os cookies atuais para a próxima."""
+    aberto = _navegador(visivel, canal)
+    opcoes: dict[str, Any] = {"locale": "pt-BR", "timezone_id": "America/Sao_Paulo", "user_agent": aberto.agente}
+    if viewport:
+        opcoes["viewport"] = viewport
+    if proxy_socks:
+        opcoes["proxy"] = {"server": f"socks5://{proxy_socks}"}
+    estado = sessoes.obter(sessao) if sessao else None
+    if estado:
+        opcoes["storage_state"] = estado
+    contexto = aberto.navegador.new_context(**opcoes)
+    try:
+        if bloquear_recursos:
+            contexto.route("**/*", _filtrar)
+        else:
+            contexto.route(RASTREADORES, lambda rota: rota.abort())
+        pagina = contexto.new_page()
+        pagina.set_default_timeout(espera_ms)
+        yield pagina
+        if sessao:
+            sessoes.guardar(sessao, contexto.storage_state())
+    except BaseException:
+        if sessao:
+            sessoes.descartar(sessao)
+        raise
+    finally:
+        _fechar_contexto(contexto)
+        aberto.usos += 1
+        if aberto.usos >= SIMULACOES_POR_NAVEGADOR:
+            fechar_navegador()
+
+
+def fechar_navegador() -> None:
+    """Fecha o navegador desta thread; o próximo `abrir_pagina` abre outro."""
+    aberto: _Aberto | None = getattr(_local, "aberto", None)
+    _local.aberto = None
+    if aberto is None:
+        return
+    for fechar in (aberto.navegador.close, aberto.playwright.stop):
+        try:
+            fechar()
+        except Exception:
+            log.debug("Navegador já estava fechado", exc_info=True)
+
+
+def _navegador(visivel: bool, canal: str | None) -> _Aberto:
+    aberto: _Aberto | None = getattr(_local, "aberto", None)
+    if aberto and aberto.modo == (visivel, canal) and aberto.navegador.is_connected():
+        return aberto
+    fechar_navegador()
+    playwright = sync_playwright().start()
+    try:
+        navegador = playwright.chromium.launch(
+            channel=canal,
+            headless=not visivel,
+            args=["--disable-blink-features=AutomationControlled"],
+            ignore_default_args=["--enable-automation"],
+        )
+    except BaseException:
+        playwright.stop()
+        raise
+    _local.aberto = _Aberto(playwright, navegador, (visivel, canal), _agente_sem_headless(navegador))
+    return _local.aberto
+
+
+def _agente_sem_headless(navegador: Browser) -> str:
+    """BV e outros portais derrubam a conexão quando o user agent contém HeadlessChrome."""
+    pagina = navegador.new_page()
+    try:
+        return pagina.evaluate("navigator.userAgent").replace("HeadlessChrome", "Chrome")
+    finally:
+        pagina.close()
+
+
+def _filtrar(rota: Route) -> None:
+    pedido = rota.request
+    if pedido.resource_type in TIPOS_BLOQUEADOS or RASTREADORES.search(pedido.url):
+        rota.abort()
+    else:
+        rota.fallback()
+
+
+def _fechar_contexto(contexto) -> None:
+    try:
+        contexto.close()
+    except ErroPlaywright:
+        log.debug("Contexto já estava fechado", exc_info=True)
