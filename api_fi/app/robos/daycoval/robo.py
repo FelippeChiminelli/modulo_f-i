@@ -77,7 +77,10 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
     except ErroPlaywright as erro:
-        raise PortalIndisponivel(f"Portal do Daycoval não abriu: {erro.message.splitlines()[0]}") from erro
+        falha = PortalIndisponivel(f"Portal do Daycoval não abriu: {erro.message.splitlines()[0]}")
+        # Sem isto, o aviso visível seria a página de erro do Chrome, em inglês.
+        falha.mensagem_banco = "O portal do Daycoval está fora do ar e não respondeu. Tente de novo mais tarde."
+        raise falha from erro
     _digitar(pagina.locator(s.EMAIL), usuario)
     _digitar(pagina.locator(s.SENHA), senha)
     pagina.get_by_role("button", name=s.BOTAO_ENTRAR).click()
