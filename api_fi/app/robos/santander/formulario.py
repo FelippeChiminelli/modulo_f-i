@@ -12,6 +12,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.santander import seletores as s
 from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
+from app.robos.santander.veiculo import confirmar_veiculo
 from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
 
@@ -38,6 +39,8 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         pagina.get_by_text("Código FIPE").wait_for(timeout=ESPERA_VEICULO_MS)
     except TempoEsgotado as erro:
         raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
+    _esperar_carga(pagina)
+    confirmar_veiculo(pagina, pedido.versao)
     _esperar_carga(pagina)
     veiculo = nome_do_veiculo(pagina.locator("body").inner_text())
     _digitar_valor_veiculo(pagina, pedido.valor_veiculo)
@@ -134,9 +137,9 @@ def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
     _dispensar_localizacao(pagina)
     campo = pagina.locator(s.VALOR_VEICULO).first
     try:
-        campo.wait_for(state="visible", timeout=15_000)
-    except TempoEsgotado as erro:
-        raise ErroRobo("O Santander não mostrou o valor do veículo.") from erro
+        expect(campo).to_be_enabled(timeout=15_000)
+    except AssertionError as erro:
+        raise ErroRobo("O Santander não liberou o valor do veículo.") from erro
     digitos = digitos_centavos(valor)
     for _ in range(2):
         _focar_valor(campo)

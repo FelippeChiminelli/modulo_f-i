@@ -11,6 +11,10 @@ SENHA = "[formcontrolname='password']"
 NASCIMENTO = "[formcontrolname='dateOfBirth']"
 PLACA = "[formcontrolname='searchPlate']"
 VALOR_VEICULO = "[formcontrolname='vehicleAmount']"
+ESTADO_VEICULO = "[formcontrolname='vehicleZeroKm']"
+# O select de modelo só aparece quando a placa traz mais de um carro e não tem formcontrolname.
+MODELO = "mat-select:not([formcontrolname])"
+VARIOS_MODELOS = "Encontramos mais de um modelo"
 ENTRADA = "[formcontrolname='entryValue']"
 
 BOTAO_ENTRAR = "Entrar"
