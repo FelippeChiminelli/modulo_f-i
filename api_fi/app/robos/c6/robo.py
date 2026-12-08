@@ -18,6 +18,9 @@ from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
 
 ESPERA_MS = 30_000
+# O site do C6 baixa mais de 20 MB antes do login; pelo túnel da loja, a primeira vez passa de 30 s.
+# Depois o cache de arquivos fixos atende e a tela abre em segundos.
+ESPERA_ABERTURA_MS = 120_000
 VIEWPORT = {"width": 1440, "height": 1400}
 _AVISOS = ("mat-dialog-container", "[role='dialog']", s.ERRO_LOGIN)
 
@@ -50,11 +53,13 @@ def simular(
 
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
-        pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
+        pagina.goto(s.URL_LOGIN, wait_until="commit", timeout=ESPERA_ABERTURA_MS)
     except ErroPlaywright as erro:
         raise PortalIndisponivel(f"Portal do C6 não abriu: {erro.message.splitlines()[0]}") from erro
-    if ja_logado(pagina, pagina.locator(s.BOTAO_INICIAR), s.AREA_LOGADA):
+    if ja_logado(pagina, pagina.locator(s.BOTAO_INICIAR), s.AREA_LOGADA, espera_ms=ESPERA_ABERTURA_MS):
         return
+    if not pagina.locator(s.BOTAO_INICIAR).is_visible():
+        raise PortalIndisponivel("O portal do C6 não terminou de carregar a tela de login.")
     pagina.locator(s.BOTAO_INICIAR).click()
     # Com o cookie do Keycloak ainda válido, o C6 volta direto para o painel, sem pedir senha.
     if ja_logado(pagina, pagina.locator(s.USUARIO), s.AREA_LOGADA, espera_ms=ESPERA_MS):

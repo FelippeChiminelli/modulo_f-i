@@ -8,11 +8,13 @@ simulação. Com o cache, cada arquivo atravessa o túnel uma vez a cada VALIDAD
 import threading
 import time
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Route
 
 TIPOS = frozenset({"script", "stylesheet", "font", "image"})
 VALIDADE_SEGUNDOS = 6 * 60 * 60
-MAXIMO_POR_ARQUIVO = 15 * 1024 * 1024
+# O código principal do C6 passa de 16 MB.
+MAXIMO_POR_ARQUIVO = 30 * 1024 * 1024
 MAXIMO_TOTAL = 300 * 1024 * 1024
 # O corpo guardado já vem descomprimido; repassar estes cabeçalhos faria o navegador decodificar de novo.
 _CABECALHOS_DESCARTADOS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
@@ -32,11 +34,18 @@ def servir(rota: Route) -> bool:
         status, cabecalhos, corpo = guardado
         rota.fulfill(status=status, headers=cabecalhos, body=corpo)
         return True
-    resposta = rota.fetch()
-    corpo = resposta.body()
-    if resposta.status == 200:
-        _guardar(pedido.url, resposta.status, resposta.headers, corpo)
-    rota.fulfill(response=resposta, body=corpo)
+    try:
+        resposta = rota.fetch()
+        corpo = resposta.body()
+        if resposta.status == 200:
+            _guardar(pedido.url, resposta.status, resposta.headers, corpo)
+        rota.fulfill(response=resposta, body=corpo)
+    except ErroPlaywright:
+        # A página fechou no meio do download, ou a rede caiu: o navegador vê o arquivo falhar.
+        try:
+            rota.abort()
+        except ErroPlaywright:
+            pass
     return True
 
 
