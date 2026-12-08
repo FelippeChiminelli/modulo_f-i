@@ -27,9 +27,27 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao, codigos: dict[str
     _veiculo(pagina, pedido)
     _cliente(pagina, pedido)
     _condicoes(pagina, pedido)
-    vencimento = pagina.locator(f"[formcontrolname='{s.VENCIMENTO}']").input_value()
-    financiado = pagina.locator(f"[formcontrolname='{s.FINANCIADO}']").input_value().replace("R$", "").strip()
-    return pagina.locator("body").inner_text() + f"\nVencimento: {vencimento}\nValor Financiado R$ {financiado}"
+    return pagina.locator("body").inner_text() + _campos_do_resultado(pagina)
+
+
+def _campos_do_resultado(pagina: Page) -> str:
+    """Valores dentro de campos não aparecem no texto da página; vão anexados com rótulo."""
+    linhas = (
+        f"Vencimento: {_valor_campo(pagina, s.VENCIMENTO)}",
+        f"Valor Financiado R$ {_valor_campo(pagina, s.FINANCIADO)}",
+        f"Valor Veículo R$ {_valor_campo(pagina, s.VALOR)}",
+        f"Valor Entrada R$ {_valor_campo(pagina, s.ENTRADA)}",
+        f"Tabela: {_valor_campo(pagina, s.TABELA, ' input')}",
+    )
+    return "\n" + "\n".join(linhas)
+
+
+def _valor_campo(pagina: Page, controle: str, dentro: str = "") -> str:
+    try:
+        valor = pagina.locator(f"[formcontrolname='{controle}']{dentro}").first.input_value(timeout=2_000)
+    except ErroPlaywright:
+        return ""
+    return valor.replace("R$", "").strip()
 
 
 def _origem(pagina: Page, codigos: dict[str, str]) -> None:

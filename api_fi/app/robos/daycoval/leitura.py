@@ -12,12 +12,15 @@ from app.robos.valores import ler_reais
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _RECUSA = re.compile(r"reprovad|negad|sem oferta", re.IGNORECASE)
 _MENSAGEM = "Simulação sujeita a análise. As parcelas não são uma aprovação."
+_RESUMO = "Resumo da Operação"
 
 
 def ler_ofertas(texto: str) -> ResultadoSimulacao:
     plano = " ".join(texto.split())
+    # Acima do resumo há o formulário e o menu ("Versão: 4.8.1" do portal), com os mesmos rótulos.
+    resumo = plano[max(plano.rfind(_RESUMO), 0) :]
     if not _PARCELA.search(plano) and _RECUSA.search(plano):
-        return ResultadoSimulacao(status="reprovado", mensagem=plano[:500], veiculo=_veiculo(plano))
+        return ResultadoSimulacao(status="reprovado", mensagem=plano[:500], veiculo=_veiculo(resumo))
 
     parcelas = _parcelas(plano)
     if not parcelas:
@@ -28,14 +31,14 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     return ResultadoSimulacao(
         status="aprovado",
         mensagem=_MENSAGEM,
-        veiculo=_veiculo(plano),
+        veiculo=_veiculo(resumo),
         valor_veiculo=_rotulo(plano, "Valor Veículo"),
         entrada=_rotulo(plano, "Valor Entrada"),
         valor_financiado=_rotulo(plano, "Valor Financiado"),
         prazo_selecionado=prazo,
         parcelas=parcelas,
         primeiro_vencimento=_vencimento(plano),
-        tabela_comercial=_linha(plano, "Tabela"),
+        tabela_comercial=_linha(resumo, "Tabela"),
     )
 
 
@@ -80,7 +83,8 @@ _ROTULOS = (
 
 
 def _linha(texto: str, rotulo: str) -> str | None:
-    inicio = re.search(rf"{re.escape(rotulo)}:\s*", texto, re.IGNORECASE)
+    # "Ano Modelo:" contém "Modelo:".
+    inicio = re.search(rf"(?<!Ano ){re.escape(rotulo)}:\s*", texto, re.IGNORECASE)
     if not inicio:
         return None
     resto = texto[inicio.end() :]

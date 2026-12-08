@@ -15,6 +15,7 @@ from app.robos.modelos import (
 from app.robos.valores import ler_percentual, ler_reais
 
 _FORA_DO_HORARIO = re.compile(r"hor[áa]rio", re.IGNORECASE)
+_RECAPTCHA = re.compile(r"recaptcha|validar o acesso", re.IGNORECASE)
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*(?:R\$\s*)?([\d.]+,\d{2})\s*(.*)", re.IGNORECASE)
 _ENTRADA_LIMITES = re.compile(r"Mínimo:\s*(R\$\s*[\d.,]+)\s*/\s*Máximo:\s*(R\$\s*[\d.,]+)")
 _VENCIMENTO = re.compile(r"\d{2}/\d{2}/\d{4}")
@@ -62,6 +63,8 @@ def ler_recusa_login(texto: str) -> ErroRobo:
     motivo = " ".join(linhas[inicio : inicio + 2])
     if _FORA_DO_HORARIO.search(motivo):
         return ForaDoHorario(motivo)
+    if _RECAPTCHA.search(motivo):
+        return PortalIndisponivel(motivo)
     return CredencialInvalida(motivo)
 
 

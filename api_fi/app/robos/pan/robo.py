@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 ESPERA_LOGIN_MS = 40_000
 VIEWPORT = {"width": 1440, "height": 1600}
-ESPERA_TELA_MS = 45
+ESPERA_TELA_S = 45
 _AVISOS = ("[role='alert']", "[class*='error']", "[class*='invalid']")
 
 
@@ -143,12 +143,12 @@ def _esperar_tela_inicial(pagina: Page) -> None:
     """O modal do agente cobre a frase do CPF. Qualquer um dos dois libera o robô."""
     cpf = pagina.locator(s.CPF)
     modal = pagina.locator(s.TITULO_AGENTE)
-    limite = time.monotonic() + ESPERA_TELA_MS
+    limite = time.monotonic() + ESPERA_TELA_S
     while time.monotonic() < limite:
         if _visivel(modal) or _visivel(cpf):
             return
         pagina.wait_for_timeout(400)
-    raise ErroRobo("O Pan não abriu a tela para informar o CPF")
+    raise PortalIndisponivel(f"O Pan não abriu a tela para informar o CPF. {_texto_curto(pagina)}")
 
 
 def _visivel(campo) -> bool:

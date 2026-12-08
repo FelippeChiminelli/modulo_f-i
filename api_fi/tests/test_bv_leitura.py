@@ -154,6 +154,13 @@ def test_recusa_login_fora_do_horario():
     assert isinstance(erro, ForaDoHorario)
 
 
+def test_recaptcha_no_login_nao_culpa_a_senha():
+    erro = ler_recusa_login(
+        "Atenção\nNão foi possível validar o acesso (reCAPTCHA). Tente novamente mais tarde.\nOk, entendi"
+    )
+    assert isinstance(erro, PortalIndisponivel)
+
+
 def test_login_sem_alerta_nao_culpa_a_senha():
     erro = ler_recusa_login("Parceiro BV\nUsuário\nSenha\nEsqueci a senha\nEntrar")
     assert isinstance(erro, PortalIndisponivel)

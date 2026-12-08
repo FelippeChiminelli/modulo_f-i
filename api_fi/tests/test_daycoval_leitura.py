@@ -6,23 +6,50 @@ from app.robos.daycoval.leitura import ler_ofertas
 from app.robos.modelos import ErroRobo
 
 TELA = """
-Valor Veículo R$ 76.868,00
-Valor Entrada R$ 15.373,60
-Valor Financiado R$ 61.494,40
+Ajuda
+Versão: 4.8.1logout
+08 de Dezembro de 2026
+Nova Simulação
+Dados do Veículo
+Ano Modelo
+Marca
+Modelo
+Versão
+Tabela
+Valor Veículo
+Valor Entrada
 24 x de R$ 4.006,76
 Renda mínima: R$ 13.355,87
 36 x de R$ 3.029,87
 42 x de R$ 2.866,42
 48 x de R$ 2.719,51
 60 x de R$ 2.554,78
-Marca: Nissan
-Modelo: KICKS
-Versão: SV 1.6 16V FlexStar 5p Aut.
+Resumo da Operação
+Veículo
+Categoria:
+Leves
+Ano Modelo:
+2024
+Marca:
+Nissan
+Modelo:
+KICKS
+Versão:
+SV 1.6 16V FlexStar 5p Aut.
 Proposta
-Tipo de Operação: Financiamento
-Prazo e Parcela: 60 x de R$ 2.554,78
-Percentual de Entrada: 20,00%
+Tipo de Operação:
+Financiamento
+Prazo e Parcela:
+60 x de R$ 2.554,78
+Percentual de Entrada:
+20,00%
+Sair
+Cadastrar Proposta
 Vencimento: 07/01/2027
+Valor Financiado R$ 61.494,40
+Valor Veículo R$ 76.868,00
+Valor Entrada R$ 15.373,60
+Tabela: TABELA NORMAL LEVES
 """
 
 
@@ -38,6 +65,7 @@ def test_le_parcelas_veiculo_e_prazo_marcado():
     assert [parcela.prazo for parcela in resultado.parcelas] == [60, 24, 36, 42, 48]
     assert resultado.parcelas[0].valor == Decimal("2554.78")
     assert resultado.primeiro_vencimento == "07/01/2027"
+    assert resultado.tabela_comercial == "TABELA NORMAL LEVES"
     assert resultado.mensagem and "não são uma aprovação" in resultado.mensagem
 
 
