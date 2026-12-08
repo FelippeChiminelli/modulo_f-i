@@ -1,0 +1,38 @@
+"""Telas do C6 Auto (originação lojista). A simulação para na etapa 2 de 3, com as parcelas.
+
+CONTINUAR segue para a proposta e CONFIRMAR, nas configurações do lojista, muda o retorno.
+Nenhum dos dois é clicado.
+"""
+
+import re
+
+URL_LOGIN = "https://c6auto.com.br/originacaolojista/login"
+AREA_LOGADA = re.compile(r"/originacaolojista/(shopkeeper-panel|pre-analysis|simulation)")
+
+BOTAO_INICIAR = "#submit-button"
+USUARIO = "#username"
+SENHA = "#password"
+BOTAO_ACESSAR = "#kc-login"
+ERRO_LOGIN = "#input-error, .alert-error, .kc-feedback-text"
+BOTAO_NOVA = "CRIAR UMA NOVA PROPOSTA"
+
+CPF = "[formcontrolname=numeroDocumento]"
+CELULAR = "[formcontrolname=celular]"
+NASCIMENTO = "[formcontrolname=dataDeNascimento]"
+UF = "[formcontrolname=ufDeLicenciamento]"
+PLACA = "[formcontrolname=plateNumber]"
+MODELO = "[formcontrolname=modelo]"
+VALOR = "[formcontrolname=valorDoVeiculo]"
+ENTRADA = "[formcontrolname=valorDeEntrada]"
+ERROS_CAMPO = "mat-error"
+BOTAO_SIMULAR = "SIMULAR"
+
+PARCELA = re.compile(r"^\s*\d+x de R\$")
+PARCELA_RESUMO = re.compile(r"(\d+) parcelas de R\$\s*([\d.]+,\d{2})")
+PARCELA_CUSTOS = re.compile(r"Parcelas (\d+)x de R\$\s*([\d.]+,\d{2})")
+RECUSA = "Proposta não atende requisitos"
+INDISPONIVEL = "Sistema indisponível"
+CUSTOS = "Custos detalhados"
+LOJISTA = "Configurações do lojista"
+RETORNO = "[formcontrolname=percentage]"
+FECHAR = "close"

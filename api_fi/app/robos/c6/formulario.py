@@ -1,0 +1,156 @@
+"""Etapa 1 do C6 (cliente e veículo) e leitura da etapa 2. Não segue para a proposta."""
+
+import time
+
+from playwright.sync_api import Error as ErroPlaywright
+from playwright.sync_api import Page
+
+from app.robos.c6 import seletores as s
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
+from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
+
+ESPERA_PLACA_S = 20
+ESPERA_SIMULACAO_S = 60
+ESPERA_SEGUROS_S = 15
+# Depois do modelo, o C6 ainda pode colocar a FIPE no valor do veículo; digitar antes faz o valor ser trocado.
+ESPERA_FIPE_MS = 1_500
+
+
+def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
+    _validar(pedido)
+    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+    campo_cpf = pagina.locator(s.CPF)
+    campo_cpf.wait_for(state="visible")
+    digitar_texto(campo_cpf, pedido.cpf, "CPF")
+    digitar_texto(pagina.locator(s.CELULAR), _celular(pedido.telefone or ""), "Celular")
+    digitar_texto(pagina.locator(s.NASCIMENTO), _nascimento(pedido.data_nascimento or ""), "Data de nascimento")
+    _escolher_uf(pagina, pedido.uf_licenciamento or "")
+    _informar_placa(pagina, pedido.placa)
+    _informar_valores(pagina, pedido)
+    recusa = _simular(pagina, pedido)
+    return recusa or _ler_etapa_2(pagina)
+
+
+def _validar(pedido: PedidoSimulacao) -> None:
+    if not pedido.uf_licenciamento:
+        raise ErroRobo("Informe a UF de licenciamento.")
+    if not pedido.data_nascimento:
+        raise ErroRobo("O C6 exige a data de nascimento do cliente.")
+    if len(_celular(pedido.telefone or "")) < 10:
+        raise ErroRobo("O C6 exige o celular do cliente com DDD.")
+    if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
+        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+
+
+def _celular(telefone: str) -> str:
+    digitos = "".join(c for c in telefone if c.isdigit())
+    return digitos[2:] if len(digitos) > 11 and digitos.startswith("55") else digitos
+
+
+def _nascimento(data: str) -> str:
+    """'1978-10-18' ou '18/10/1978' -> '18101978', como a máscara do C6 espera."""
+    if "-" in data:
+        ano, mes, dia = data[:10].split("-")
+        return f"{dia}{mes}{ano}"
+    return "".join(c for c in data if c.isdigit())
+
+
+def _escolher_uf(pagina: Page, uf: str) -> None:
+    campo = pagina.locator(s.UF)
+    if campo.inner_text().strip().upper() == uf.upper():
+        return
+    campo.click()
+    pagina.get_by_role("option", name=uf.upper(), exact=True).click()
+
+
+def _informar_placa(pagina: Page, placa: str) -> None:
+    digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
+    modelo = pagina.locator(s.MODELO)
+    limite = time.monotonic() + ESPERA_PLACA_S
+    while time.monotonic() < limite:
+        if modelo.input_value().strip():
+            pagina.wait_for_timeout(ESPERA_FIPE_MS)
+            return
+        pagina.wait_for_timeout(300)
+    raise ErroRobo("O C6 não encontrou o veículo pela placa.")
+
+
+def _informar_valores(pagina: Page, pedido: PedidoSimulacao) -> None:
+    digitar_moeda(pagina.locator(s.VALOR), pedido.valor_veiculo, "Valor do veículo")
+    if pedido.entrada is not None:
+        digitar_moeda(pagina.locator(s.ENTRADA), pedido.entrada, "Entrada")
+
+
+def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
+    """Clica em SIMULAR. Devolve o texto da recusa quando o C6 recusa já aqui."""
+    if not moeda_confere(pagina.locator(s.VALOR).input_value(), pedido.valor_veiculo):
+        _informar_valores(pagina, pedido)
+    botao = pagina.get_by_role("button", name=s.BOTAO_SIMULAR)
+    if botao.is_disabled():
+        raise ErroRobo(f"O C6 não aceitou os dados: {_erros_de_campo(pagina) or 'campo obrigatório vazio'}")
+    botao.click()
+    parcela = pagina.get_by_role("button", name=s.PARCELA).first
+    recusa = pagina.get_by_text(s.RECUSA)
+    indisponivel = pagina.get_by_text(s.INDISPONIVEL)
+    limite = time.monotonic() + ESPERA_SIMULACAO_S
+    while time.monotonic() < limite:
+        if parcela.is_visible():
+            return None
+        if recusa.count() and recusa.first.is_visible():
+            return _texto(pagina)
+        if indisponivel.count() and indisponivel.first.is_visible():
+            raise PortalIndisponivel("O C6 respondeu que o sistema está indisponível.")
+        erros = _erros_de_campo(pagina)
+        if erros:
+            raise ErroRobo(f"O C6 não aceitou os dados: {erros}")
+        pagina.wait_for_timeout(500)
+    raise ErroRobo("O C6 não mostrou as parcelas depois de SIMULAR.")
+
+
+def _ler_etapa_2(pagina: Page) -> str:
+    pagina.get_by_text(s.CUSTOS, exact=True).wait_for(state="visible")
+    try:
+        pagina.wait_for_load_state("networkidle", timeout=10_000)
+    except ErroPlaywright:
+        pass
+    custos = _painel(pagina, s.CUSTOS, lambda: _texto(pagina))
+    custos = custos[custos.rfind(s.CUSTOS):]
+    principal = _principal_com_seguros(pagina, custos)
+    vencimento = pagina.locator("[formcontrolname=dataDeVencimento]").input_value()
+    retorno = _painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value())
+    return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}"
+
+
+def _principal_com_seguros(pagina: Page, custos: str) -> str:
+    """As parcelas aparecem antes dos seguros e mudam quando eles entram. Espera o resumo da
+    parcela escolhida bater com o dos custos detalhados, que já vêm com os seguros."""
+    esperado = s.PARCELA_CUSTOS.search(custos)
+    limite = time.monotonic() + ESPERA_SEGUROS_S
+    while True:
+        principal = _texto(pagina)
+        resumo = s.PARCELA_RESUMO.search(principal)
+        if not esperado or (resumo and resumo.groups() == esperado.groups()) or time.monotonic() > limite:
+            return principal
+        pagina.wait_for_timeout(500)
+
+
+def _painel(pagina: Page, titulo: str, ler) -> str:
+    """Abre o painel lateral só para ler e fecha pelo ícone, sem confirmar nada."""
+    pagina.get_by_text(titulo, exact=True).first.click()
+    pagina.wait_for_timeout(1_500)
+    try:
+        return ler()
+    except ErroPlaywright:
+        return ""
+    finally:
+        pagina.get_by_text(s.FECHAR, exact=True).locator("visible=true").last.click()
+        pagina.wait_for_timeout(500)
+
+
+def _erros_de_campo(pagina: Page) -> str:
+    textos = [e.inner_text().strip() for e in pagina.locator(s.ERROS_CAMPO).all() if e.is_visible()]
+    return "; ".join(t for t in textos if t)
+
+
+def _texto(pagina: Page) -> str:
+    return " ".join(pagina.locator("body").inner_text().split())

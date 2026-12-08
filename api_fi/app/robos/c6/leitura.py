@@ -1,0 +1,127 @@
+"""Converte a etapa 2 do C6 (parcelas e custos detalhados) em ResultadoSimulacao."""
+
+import re
+from decimal import Decimal
+
+from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Seguro, Tarifa
+from app.robos.valores import ler_percentual, ler_reais
+
+_REAIS = r"R\$\s*[\d.]+,\d{2}"
+_PARCELA = re.compile(r"(\d+)x de R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
+_RECUSA = re.compile(r"Proposta n[ãa]o atende requisitos\s*(.*?)\s*(?:AJUSTAR PROPOSTA|VOLTAR PARA O IN[ÍI]CIO|$)", re.IGNORECASE)
+_SEGUROS = ("Seguro proteção financeira", "Seguro proteção premiada")
+_TARIFAS = (
+    ("Tarifa de avaliação do bem", "Tarifa de avaliação do bem"),
+    ("Tarifa de cadastro", "Tarifa de cadastro"),
+    ("Registro do contrato", "Registro contrato"),
+    ("IOF", r"Imposto \(IOF\)"),
+)
+
+
+def ler_ofertas(texto: str) -> ResultadoSimulacao:
+    plano = " ".join(texto.split())
+    recusa = _RECUSA.search(plano)
+    if recusa and not _PARCELA.search(plano):
+        motivo = recusa.group(1).strip()
+        return ResultadoSimulacao(status="reprovado", mensagem=f"Proposta não atende requisitos. {motivo}".strip()[:500])
+
+    chance = re.search(r"(\w+ chances de aprova[çc][ãa]o)", plano, re.IGNORECASE)
+    situacao = "aprovado" if chance and chance.group(1).casefold().startswith("altas") else "avaliar"
+    parcelas = _parcelas(plano, situacao)
+    if not parcelas:
+        raise ErroRobo("O C6 não mostrou as parcelas")
+    prazo = _prazo(plano) or parcelas[0].prazo
+    parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
+    custos = plano[plano.rfind("Custos detalhados"):]
+
+    return ResultadoSimulacao(
+        status="aprovado",
+        mensagem=_mensagem(plano, chance),
+        veiculo=_veiculo(plano),
+        valor_veiculo=_valor_do_veiculo(plano),
+        entrada=_reais(custos, "Valor de entrada"),
+        valor_liberado=_reais(custos, "Valor liberado"),
+        valor_financiado=_reais(custos, "Valor financiado"),
+        prazo_selecionado=prazo,
+        parcelas=parcelas,
+        taxa_mensal=_percentual(custos, r"Taxa % a\.m"),
+        taxa_anual=_percentual(custos, r"Taxa % a\.a"),
+        cet_mensal=_percentual(custos, r"CET % a\.m"),
+        cet_anual=_percentual(custos, r"CET % a\.a"),
+        seguros=_seguros(plano, custos),
+        tarifas=_tarifas(custos),
+        primeiro_vencimento=_vencimento(plano),
+        retorno=_retorno(plano),
+    )
+
+
+def _parcelas(texto: str, situacao: str) -> list[OpcaoParcela]:
+    vistas: dict[int, OpcaoParcela] = {}
+    for achado in _PARCELA.finditer(texto):
+        valor = ler_reais(achado.group(2))
+        if valor is not None:
+            vistas.setdefault(int(achado.group(1)), OpcaoParcela(prazo=int(achado.group(1)), valor=valor, situacao=situacao))
+    return list(vistas.values())
+
+
+def _prazo(texto: str) -> int | None:
+    achado = re.search(r"(\d+) parcelas de R\$", texto)
+    return int(achado.group(1)) if achado else None
+
+
+def _mensagem(texto: str, chance: re.Match[str] | None) -> str | None:
+    partes = [chance.group(1) + "."] if chance else []
+    seguros = re.search(r"Valores com .+? incluídos\.", texto)
+    if seguros:
+        partes.append(seguros.group(0))
+    return " ".join(partes) or None
+
+
+def _veiculo(texto: str) -> str | None:
+    achado = re.search(r"SIMULAÇÃO DE FINANCIAMENTO\s+(?:[^|]+\|\s*)?(.+?)\s+•", texto)
+    return achado.group(1).strip() if achado else None
+
+
+def _valor_do_veiculo(texto: str) -> Decimal | None:
+    achado = re.search(rf"SIMULAÇÃO DE FINANCIAMENTO.+?•\s*({_REAIS})", texto)
+    return ler_reais(achado.group(1)) if achado else None
+
+
+def _vencimento(texto: str) -> str | None:
+    achado = re.search(r"Vencimento:\s*(\d{2}/\d{2}/\d{4})", texto)
+    return achado.group(1) if achado else None
+
+
+def _retorno(texto: str) -> str | None:
+    achado = re.search(r"Retorno:\s*(\d+(?:[.,]\d+)?\s*%)", texto)
+    return achado.group(1).replace(" ", "") if achado else None
+
+
+def _reais(texto: str, rotulo: str) -> Decimal | None:
+    achado = re.search(rf"{rotulo}\s+{_REAIS}", texto, re.IGNORECASE)
+    return ler_reais(achado.group(0)) if achado else None
+
+
+def _percentual(texto: str, rotulo: str) -> Decimal | None:
+    achado = re.search(rf"{rotulo}\s+[\d.,]+\s*%", texto, re.IGNORECASE)
+    return ler_percentual(achado.group(0)) if achado else None
+
+
+def _seguros(texto: str, custos: str) -> list[Seguro]:
+    seguros = []
+    for nome in _SEGUROS:
+        mensal = re.search(rf"{nome}(?:(?!Seguro |inclu[íi]d).){{0,120}}?Por apenas ({_REAIS})", texto, re.IGNORECASE)
+        total = _reais(custos, nome)
+        parcela = ler_reais(mensal.group(1)) if mensal else None
+        if parcela is not None and total is not None:
+            seguros.append(Seguro(nome=nome, parcela_mensal=parcela, total=total))
+    return seguros
+
+
+def _tarifas(custos: str) -> list[Tarifa]:
+    tarifas = []
+    for nome, rotulo in _TARIFAS:
+        valor = _reais(custos, rotulo)
+        if valor:
+            tarifas.append(Tarifa(nome=nome, valor=valor))
+    return tarifas
