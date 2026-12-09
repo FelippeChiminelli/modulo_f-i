@@ -7,7 +7,9 @@ from playwright.sync_api import Page
 
 from app.robos.c6 import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
+from app.robos.tela import ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
+from app.robos.valores import celular_nacional
 
 ESPERA_PLACA_S = 20
 ESPERA_SIMULACAO_S = 60
@@ -22,7 +24,7 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     campo_cpf = pagina.locator(s.CPF)
     campo_cpf.wait_for(state="visible")
     digitar_texto(campo_cpf, pedido.cpf, "CPF")
-    digitar_texto(pagina.locator(s.CELULAR), _celular(pedido.telefone or ""), "Celular")
+    digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
     digitar_texto(pagina.locator(s.NASCIMENTO), _nascimento(pedido.data_nascimento or ""), "Data de nascimento")
     _escolher_uf(pagina, pedido.uf_licenciamento or "")
     _informar_placa(pagina, pedido.placa)
@@ -36,15 +38,10 @@ def _validar(pedido: PedidoSimulacao) -> None:
         raise ErroRobo("Informe a UF de licenciamento.")
     if not pedido.data_nascimento:
         raise ErroRobo("O C6 exige a data de nascimento do cliente.")
-    if len(_celular(pedido.telefone or "")) < 10:
+    if len(celular_nacional(pedido.telefone or "")) < 10:
         raise ErroRobo("O C6 exige o celular do cliente com DDD.")
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
         raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
-
-
-def _celular(telefone: str) -> str:
-    digitos = "".join(c for c in telefone if c.isdigit())
-    return digitos[2:] if len(digitos) > 11 and digitos.startswith("55") else digitos
 
 
 def _nascimento(data: str) -> str:
@@ -113,11 +110,11 @@ def _ler_etapa_2(pagina: Page) -> str:
         pagina.wait_for_load_state("networkidle", timeout=10_000)
     except ErroPlaywright:
         pass
-    custos = _painel(pagina, s.CUSTOS, lambda: _texto(pagina))
+    custos = ler_painel(pagina, s.CUSTOS, lambda: _texto(pagina), s.FECHAR)
     custos = custos[custos.rfind(s.CUSTOS):]
     principal = _principal_com_seguros(pagina, custos)
     vencimento = pagina.locator("[formcontrolname=dataDeVencimento]").input_value()
-    retorno = _painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value())
+    retorno = ler_painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value(), s.FECHAR)
     return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}"
 
 
@@ -131,19 +128,6 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
         resumo = s.PARCELA_RESUMO.search(principal)
         if not esperado or (resumo and resumo.groups() == esperado.groups()) or time.monotonic() > limite:
             return principal
-        pagina.wait_for_timeout(500)
-
-
-def _painel(pagina: Page, titulo: str, ler) -> str:
-    """Abre o painel lateral só para ler e fecha pelo ícone, sem confirmar nada."""
-    pagina.get_by_text(titulo, exact=True).first.click()
-    pagina.wait_for_timeout(1_500)
-    try:
-        return ler()
-    except ErroPlaywright:
-        return ""
-    finally:
-        pagina.get_by_text(s.FECHAR, exact=True).locator("visible=true").last.click()
         pagina.wait_for_timeout(500)
 
 

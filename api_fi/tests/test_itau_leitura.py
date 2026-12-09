@@ -16,6 +16,15 @@ LINHAS = [
 ]
 
 
+def test_mensagem_com_valor_em_reais_nao_corta_no_milhar():
+    texto = TEXTO.replace(
+        "Alta chance de aprovação com essa entrada.",
+        "Alta chance de aprovação a partir de R$ 11.000,00 de entrada.",
+    )
+    resultado = ler_condicoes(texto, LINHAS, "R$ 60.000,00")
+    assert resultado.mensagem == "Alta chance de aprovação a partir de R$ 11.000,00 de entrada."
+
+
 def test_le_condicoes_com_chance_de_aprovacao():
     resultado = ler_condicoes(TEXTO, LINHAS, "R$ 60.000,00")
 

@@ -44,6 +44,12 @@ def zeros_faltantes(atual: Decimal | None, esperado: Decimal) -> int:
     return zeros if valor == esperado else 0
 
 
+def celular_nacional(telefone: str) -> str:
+    """'+55 (47) 99999-8888' -> '47999998888': só dígitos, sem o 55 do país."""
+    digitos = "".join(c for c in telefone if c.isdigit())
+    return digitos[2:] if len(digitos) > 11 and digitos.startswith("55") else digitos
+
+
 def interpretar_valor_digitado(texto: str) -> Decimal:
     """Aceita '75900', '75.900', '75.900,00' ou '75900.50'."""
     limpo = texto.replace("R$", "").strip()

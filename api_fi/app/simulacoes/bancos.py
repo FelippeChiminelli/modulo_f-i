@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Protocol
 
+from app.robos.bradesco import robo as robo_bradesco
 from app.robos.bv import robo as robo_bv
 from app.robos.c6 import robo as robo_c6
 from app.robos.creditas import robo as robo_creditas
@@ -33,4 +34,5 @@ ROBOS: dict[str, Robo] = {
     "342": robo_creditas.simular,
     "707": robo_daycoval.simular,
     "336": robo_c6.simular,
+    "237": robo_bradesco.simular,
 }

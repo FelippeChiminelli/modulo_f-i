@@ -11,7 +11,8 @@ _PARCELA = re.compile(
 )
 _VEICULO = re.compile(r"Veículo\s+(.+?)\s+Valor do veículo", re.IGNORECASE)
 _CONDICOES = "condições de financiamento"
-_MENSAGEM = re.compile(r"((?:Alta chance|Com essa entrada)[^.]*\.)", re.IGNORECASE)
+# Ponto entre dígitos é milhar ("R$ 11.000,00"), não fim da frase.
+_MENSAGEM = re.compile(r"((?:Alta chance|Com essa entrada)(?:[^.]|\.(?=\d)){0,160}\.?)", re.IGNORECASE)
 _RECUSA = re.compile(
     r"n[ãa]o foi poss[íi]vel|n[ãa]o aprov|recusad|negad|sem oferta",
     re.IGNORECASE,
