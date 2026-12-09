@@ -8,6 +8,7 @@ from app.robos.modelos import (
     CredencialInvalida,
     ErroRobo,
     ForaDoHorario,
+    PortalIndisponivel,
     ResultadoSimulacao,
     VersaoAmbigua,
 )
@@ -28,7 +29,8 @@ DISPOSITIVO = {"porta_tunel": 20001, "ultimo_sinal_em": None}
 
 @pytest.fixture
 def chamadas(monkeypatch):
-    registro: dict[str, list] = {"finalizar": [], "credencial": []}
+    registro: dict[str, list] = {"finalizar": [], "credencial": [], "fila": []}
+    monkeypatch.setattr(processador.repositorio, "devolver_para_fila", registro["fila"].append)
     monkeypatch.setattr(
         processador.repositorio, "obter_dispositivo_ativo", lambda profile_id: DISPOSITIVO
     )
@@ -202,6 +204,38 @@ def test_mensagem_mostrada_pelo_banco_tem_prioridade(monkeypatch, chamadas):
     _com_robo(monkeypatch, robo)
     processador.processar(SIMULACAO, _config())
     assert chamadas["finalizar"] == [("erro", None, "CPF com restrição para esta operação", "dados")]
+
+
+def _robo_portal_fora():
+    def robo(*args):
+        raise PortalIndisponivel("Portal BV não abriu: Page.goto: Timeout 30000ms exceeded.")
+
+    return robo
+
+
+def test_portal_que_nao_carregou_volta_para_a_fila_uma_vez(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _robo_portal_fora())
+    processador.processar({**SIMULACAO, "tentativas": 1}, _config())
+    assert chamadas["fila"] == ["sim-1"]
+    assert chamadas["finalizar"] == []
+
+
+def test_na_segunda_tentativa_o_portal_fora_vira_erro(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _robo_portal_fora())
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert chamadas["fila"] == []
+    assert chamadas["finalizar"][0][0::3] == ("erro", "portal")
+
+
+@pytest.mark.parametrize("erro", [CredencialInvalida("senha"), ForaDoHorario("fechado"), ErroRobo("CPF inválido")])
+def test_erro_que_nao_muda_com_nova_tentativa_nao_repete(monkeypatch, chamadas, erro):
+    def robo(*args):
+        raise erro
+
+    _com_robo(monkeypatch, robo)
+    processador.processar({**SIMULACAO, "tentativas": 1}, _config())
+    assert chamadas["fila"] == []
+    assert chamadas["finalizar"][0][0] == "erro"
 
 
 def _robo_que_guarda_proxy(proxies: list):

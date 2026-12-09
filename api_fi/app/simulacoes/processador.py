@@ -25,6 +25,8 @@ from app.simulacoes.tunel import proxy_do_vendedor
 log = logging.getLogger(__name__)
 
 ERRO_INESPERADO = "Falha inesperada ao simular neste banco. Tente novamente em instantes."
+# A escolha de versão devolve a simulação à fila e também conta tentativa; ela não repete.
+MAXIMO_TENTATIVAS = 2
 
 
 def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
@@ -75,6 +77,10 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
     except ErroRobo as erro:
         if isinstance(erro, CredencialInvalida):
             repositorio.marcar_credencial(profile_id, banco, "invalida")
+        if deve_repetir(erro, simulacao.get("tentativas") or 1):
+            log.info("Simulação %s no banco %s volta para a fila: %s", simulacao_id, banco, erro)
+            repositorio.devolver_para_fila(simulacao_id)
+            return
         falhar(tipo_do_erro(erro), erro.mensagem_banco or str(erro))
         return
     except Exception:
@@ -84,6 +90,12 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
 
     repositorio.marcar_credencial(profile_id, banco, "valida")
     repositorio.finalizar_simulacao(simulacao_id, "concluida", resultado=resultado.model_dump(mode="json"))
+
+
+def deve_repetir(erro: ErroRobo, tentativas: int) -> bool:
+    """Portal que não carregou costuma ser oscilação da internet da loja; repete uma vez.
+    Senha, horário e computador desconectado não mudam numa nova tentativa."""
+    return tipo_do_erro(erro) == "portal" and tentativas < MAXIMO_TENTATIVAS
 
 
 def tipo_do_erro(erro: ErroRobo) -> str:

@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Iterator
 
-from playwright.sync_api import Browser, Page, Playwright, Route, sync_playwright
+from playwright.sync_api import APIRequestContext, Browser, Page, Playwright, Route, sync_playwright
 from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos import estaticos, sessoes
@@ -37,6 +37,7 @@ class _Aberto:
     modo: tuple[bool, str | None]
     agente: str
     usos: int = 0
+    direto: APIRequestContext | None = None
 
 
 _local = threading.local()
@@ -66,9 +67,10 @@ def abrir_pagina(
     if estado:
         opcoes["storage_state"] = estado
     contexto = aberto.navegador.new_context(**opcoes)
+    direto = _cliente_direto(aberto) if proxy_socks and cache_estaticos else None
     try:
         if bloquear_recursos or cache_estaticos:
-            contexto.route("**/*", lambda rota: _filtrar(rota, bloquear_recursos, cache_estaticos))
+            contexto.route("**/*", lambda rota: _filtrar(rota, bloquear_recursos, cache_estaticos, direto))
         else:
             contexto.route(RASTREADORES, lambda rota: rota.abort())
         pagina = contexto.new_page()
@@ -93,7 +95,8 @@ def fechar_navegador() -> None:
     _local.aberto = None
     if aberto is None:
         return
-    for fechar in (aberto.navegador.close, aberto.playwright.stop):
+    fechamentos = (aberto.direto.dispose,) if aberto.direto else ()
+    for fechar in (*fechamentos, aberto.navegador.close, aberto.playwright.stop):
         try:
             fechar()
         except Exception:
@@ -129,11 +132,18 @@ def _agente_sem_headless(navegador: Browser) -> str:
         pagina.close()
 
 
-def _filtrar(rota: Route, bloquear_recursos: bool, cache_estaticos: bool) -> None:
+def _cliente_direto(aberto: _Aberto) -> APIRequestContext:
+    """Cliente HTTP sem proxy, da thread, para os arquivos fixos não ocuparem o túnel da loja."""
+    if aberto.direto is None:
+        aberto.direto = aberto.playwright.request.new_context(user_agent=aberto.agente)
+    return aberto.direto
+
+
+def _filtrar(rota: Route, bloquear_recursos: bool, cache_estaticos: bool, direto: APIRequestContext | None) -> None:
     pedido = rota.request
     if RASTREADORES.search(pedido.url) or (bloquear_recursos and pedido.resource_type in TIPOS_BLOQUEADOS):
         rota.abort()
-    elif not (cache_estaticos and estaticos.servir(rota)):
+    elif not (cache_estaticos and estaticos.servir(rota, direto)):
         rota.fallback()
 
 

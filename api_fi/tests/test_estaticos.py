@@ -7,7 +7,7 @@ from app.robos import estaticos
 
 class RotaFalsa:
     def __init__(self, url: str, tipo: str = "script", status: int = 200, corpo: bytes = b"js"):
-        self.request = SimpleNamespace(url=url, resource_type=tipo, method="GET")
+        self.request = SimpleNamespace(url=url, resource_type=tipo, method="GET", headers={"accept": "*/*"})
         self._resposta = SimpleNamespace(
             status=status, headers={"content-type": "text/javascript", "content-encoding": "gzip"}, body=lambda: corpo
         )
@@ -43,6 +43,30 @@ def test_segunda_vez_sai_do_cache_sem_buscar():
 
 def test_chamada_de_dados_nao_passa_pelo_cache():
     assert not estaticos.servir(RotaFalsa("https://portal/api/calcular", tipo="xhr"))
+
+
+class ClienteDireto:
+    def __init__(self, status: int = 200, falha: bool = False):
+        self.status, self.falha, self.pedidos = status, falha, []
+
+    def get(self, url, **kwargs):
+        self.pedidos.append(url)
+        if self.falha:
+            raise estaticos.ErroPlaywright("net::ERR_CONNECTION_RESET")
+        return SimpleNamespace(status=self.status, headers={"content-type": "text/javascript"}, body=lambda: b"direto")
+
+
+def test_arquivo_fixo_vem_direto_sem_passar_pelo_tunel():
+    rota, direto = RotaFalsa("https://portal/main.js"), ClienteDireto()
+    assert estaticos.servir(rota, direto)
+    assert (rota.buscas, direto.pedidos, rota.entregue["body"]) == (0, ["https://portal/main.js"], b"direto")
+
+
+@pytest.mark.parametrize("direto", [ClienteDireto(status=403), ClienteDireto(falha=True)])
+def test_portal_que_recusa_o_servidor_entrega_pelo_tunel(direto):
+    rota = RotaFalsa("https://portal/main.js")
+    assert estaticos.servir(rota, direto)
+    assert (rota.buscas, rota.entregue["body"]) == (1, b"js")
 
 
 def test_erro_do_portal_nao_fica_guardado():

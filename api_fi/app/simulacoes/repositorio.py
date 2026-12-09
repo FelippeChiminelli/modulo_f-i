@@ -88,6 +88,18 @@ def finalizar_simulacao(
     )
 
 
+def devolver_para_fila(simulacao_id: str) -> None:
+    """Volta para pendente; a reserva conta a nova tentativa."""
+    (
+        get_supabase()
+        .table("fi_simulacoes")
+        .update({"status": "pendente", "worker_id": None})
+        .eq("id", simulacao_id)
+        .eq("status", "processando")
+        .execute()
+    )
+
+
 def expirar_travadas(limite_segundos: int) -> int:
     """Encerra simulações cujo navegador passou do limite e não devolveu resultado."""
     limite = (datetime.now(timezone.utc) - timedelta(seconds=limite_segundos)).isoformat()

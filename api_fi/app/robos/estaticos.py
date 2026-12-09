@@ -2,20 +2,22 @@
 
 Cada simulação abre um contexto limpo e baixaria tudo de novo. Pelo túnel, isso desce pela
 internet da loja e sobe do computador dela até o servidor: só o Daycoval passa de 20 MB por
-simulação. Com o cache, cada arquivo atravessa o túnel uma vez a cada VALIDADE_SEGUNDOS.
+simulação, e com vários bancos juntos a página estoura o tempo. Por isso o arquivo fixo é
+baixado pelo servidor e guardado por VALIDADE_SEGUNDOS; o túnel fica para o que identifica a loja.
 """
 
 import threading
 import time
 
+from playwright.sync_api import APIRequestContext, APIResponse, Route
 from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Route
 
 TIPOS = frozenset({"script", "stylesheet", "font", "image"})
 VALIDADE_SEGUNDOS = 6 * 60 * 60
 # O código principal do C6 passa de 16 MB.
 MAXIMO_POR_ARQUIVO = 30 * 1024 * 1024
 MAXIMO_TOTAL = 300 * 1024 * 1024
+ESPERA_DIRETO_MS = 20_000
 # O corpo guardado já vem descomprimido; repassar estes cabeçalhos faria o navegador decodificar de novo.
 _CABECALHOS_DESCARTADOS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
 
@@ -24,8 +26,11 @@ _arquivos: dict[str, tuple[float, int, dict[str, str], bytes]] = {}
 _total = 0
 
 
-def servir(rota: Route) -> bool:
-    """Atende do cache ou baixa e guarda. Devolve False para o que não é arquivo fixo."""
+def servir(rota: Route, direto: APIRequestContext | None = None) -> bool:
+    """Atende do cache ou baixa e guarda. Devolve False para o que não é arquivo fixo.
+
+    Com `direto`, o arquivo vem pela internet do servidor, sem passar pelo túnel da loja;
+    só o que o portal recusar por esse caminho desce pelo túnel."""
     pedido = rota.request
     if pedido.resource_type not in TIPOS or pedido.method != "GET":
         return False
@@ -35,7 +40,7 @@ def servir(rota: Route) -> bool:
         rota.fulfill(status=status, headers=cabecalhos, body=corpo)
         return True
     try:
-        resposta = rota.fetch()
+        resposta = (direto and _baixar_direto(direto, pedido.url, pedido.headers)) or rota.fetch()
         corpo = resposta.body()
         if resposta.status == 200:
             _guardar(pedido.url, resposta.status, resposta.headers, corpo)
@@ -47,6 +52,14 @@ def servir(rota: Route) -> bool:
         except ErroPlaywright:
             pass
     return True
+
+
+def _baixar_direto(direto: APIRequestContext, url: str, cabecalhos: dict[str, str]) -> APIResponse | None:
+    try:
+        resposta = direto.get(url, headers=cabecalhos, timeout=ESPERA_DIRETO_MS, fail_on_status_code=False)
+    except ErroPlaywright:
+        return None
+    return resposta if resposta.status == 200 else None
 
 
 def limpar() -> None:
