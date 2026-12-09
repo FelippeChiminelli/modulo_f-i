@@ -98,11 +98,20 @@ def _entrar(pagina: Page, usuario: str, senha: str, pelo_tunel: bool) -> None:
     senha_campo.fill(senha)
     entrar = pagina.get_by_role("button", name=s.BOTAO_ENTRAR)
     expect(entrar).to_be_enabled(timeout=10_000)
+    falhas_do_pan: list[int] = []
+
+    def anotar(resposta) -> None:
+        if resposta.status >= 500 and s.API_LOGIN.search(resposta.url):
+            falhas_do_pan.append(resposta.status)
+
+    pagina.on("response", anotar)
     entrar.click()
     try:
         pagina.wait_for_url(s.URL_INICIO, timeout=ESPERA_LOGIN_MS)
     except TempoEsgotado as erro:
-        raise _recusa_login(pagina) from erro
+        raise _recusa_login(pagina, falhas_do_pan) from erro
+    finally:
+        pagina.remove_listener("response", anotar)
     _esperar_tela_inicial(pagina)
 
 
@@ -158,11 +167,18 @@ def _visivel(campo) -> bool:
         return False
 
 
-def _recusa_login(pagina: Page) -> Exception:
+def _recusa_login(pagina: Page, falhas_do_pan: list[int]) -> Exception:
     aviso = aviso_visivel(pagina, _AVISOS) or ""
     texto = f"{aviso} {pagina.locator('body').inner_text(timeout=2_000)}".casefold()
     if any(trecho in texto for trecho in ("inválid", "invalida", "invalid", "incorret")):
         erro = CredencialInvalida(aviso or "Usuário ou senha recusados pelo Pan")
         erro.mensagem_banco = aviso or None
+        return erro
+    if falhas_do_pan:
+        erro = PortalIndisponivel(
+            f"O sistema de login do Pan está fora do ar (erro {falhas_do_pan[0]} no servidor do banco). "
+            "Tente novamente mais tarde."
+        )
+        erro.mensagem_banco = str(erro)
         return erro
     return PortalIndisponivel("Login no Pan não respondeu")

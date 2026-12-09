@@ -1,5 +1,7 @@
 """Telas do go!PAN Veículos. A simulação para no comparador, sem abrir a proposta."""
 
+import re
+
 URL_LOGIN = "https://veiculos.bancopan.com.br/login"
 URL_INICIO = "**/captura/inicio"
 URL_COMPARADOR = "**/comparador**"
@@ -8,6 +10,8 @@ COOKIES = "#onetrust-reject-all-handler"
 USUARIO = "#login"
 SENHA = "#password"
 BOTAO_ENTRAR = "Entrar"
+# Validação do reCAPTCHA e emissão do token, no gateway do Pan.
+API_LOGIN = re.compile(r"/auxiliar/v\d+/recaptcha|/autenticacao/")
 
 TITULO_AGENTE = "h1.doc-verify__modal__title"
 AGENTE = "#certifiedAgent-value"
