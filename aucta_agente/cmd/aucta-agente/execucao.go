@@ -8,6 +8,7 @@ import (
 
 	"aucta.com.br/agente/internal/api"
 	"aucta.com.br/agente/internal/config"
+	"aucta.com.br/agente/internal/instalacao"
 	"aucta.com.br/agente/internal/socks"
 	"aucta.com.br/agente/internal/tunel"
 )
@@ -25,8 +26,10 @@ func executar(ctx context.Context, cfg *config.Config) {
 	for ctx.Err() == nil {
 		err := conectar(ctx, cliente, cfg)
 		if errors.Is(err, api.ErrNaoAutorizado) {
-			log.Print("este computador foi desconectado no Aucta; baixe um novo pacote para reconectar")
-			apagarSeAindaForEste(cfg)
+			log.Print("este computador foi desconectado no Aucta; removendo o agente")
+			if apagarSeAindaForEste(cfg) {
+				desinstalar()
+			}
 			return
 		}
 		if err != nil && !errors.Is(err, errConfigMudou) && ctx.Err() == nil {
@@ -71,13 +74,22 @@ func conectar(ctx context.Context, cliente *api.Cliente, cfg *config.Config) err
 	}
 }
 
-// Um Setup novo pode ter ativado outro dispositivo enquanto este rodava; não apaga o dele.
-func apagarSeAindaForEste(cfg *config.Config) {
+// Um Setup novo pode ter ativado outro dispositivo enquanto este rodava; não apaga o dele nem
+// desinstala o agente que ele acabou de instalar.
+func apagarSeAindaForEste(cfg *config.Config) bool {
 	atual, err := config.Carregar()
-	if err == nil && atual != nil && atual.DispositivoID == cfg.DispositivoID {
-		if err := config.Apagar(); err != nil {
-			log.Printf("não foi possível apagar a configuração: %v", err)
-		}
+	if err != nil || atual == nil || atual.DispositivoID != cfg.DispositivoID {
+		return false
+	}
+	if err := config.Apagar(); err != nil {
+		log.Printf("não foi possível apagar a configuração: %v", err)
+	}
+	return true
+}
+
+func desinstalar() {
+	if err := instalacao.Desinstalar(); err != nil {
+		log.Printf("não foi possível desinstalar o agente: %v", err)
 	}
 }
 

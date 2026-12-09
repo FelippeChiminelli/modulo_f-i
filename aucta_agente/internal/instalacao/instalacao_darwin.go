@@ -5,6 +5,7 @@
 package instalacao
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,10 +35,14 @@ func Instalado() bool {
 	if err != nil || errPasta != nil {
 		return false
 	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
+	return filepath.Dir(semAtalhos(exe)) == semAtalhos(pasta)
+}
+
+func semAtalhos(caminho string) string {
+	if real, err := filepath.EvalSymlinks(caminho); err == nil {
+		return real
 	}
-	return filepath.Dir(exe) == pasta
+	return caminho
 }
 
 // Instalar substitui a versão em execução, registra o LaunchAgent e abre o agente.
@@ -68,6 +73,23 @@ func Instalar() error {
 		return err
 	}
 	return registrar(dominio, plist)
+}
+
+// Desinstalar remove o LaunchAgent e a pasta do agente (programa, log e trava). O launchd não
+// reabre o processo atual porque ele sai com sucesso; sem o plist, não abre mais no login.
+func Desinstalar() error {
+	plist, err := caminhoPlist()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(plist); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	pasta, err := config.Diretorio()
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(pasta)
 }
 
 // InstanciaUnica devolve false se outra cópia do agente já está rodando.

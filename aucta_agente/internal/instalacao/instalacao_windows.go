@@ -17,6 +17,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"aucta.com.br/agente/internal/config"
 )
 
 const (
@@ -26,6 +28,8 @@ const (
 	nomeMutex       = `Local\AuctaAgente`
 	semJanela       = 0x08000000 // CREATE_NO_WINDOW
 	tentativasCopia = 10
+	// ping faz a espera: "timeout" não funciona num cmd sem console.
+	segundosAntesDeRemover = 3
 )
 
 // Instalado diz se este processo é a cópia instalada (e não o Setup baixado).
@@ -69,6 +73,40 @@ func Instalar() error {
 		return err
 	}
 	return processo.Process.Release()
+}
+
+// Desinstalar tira o agente do início do Windows e agenda a remoção das pastas do programa e da
+// configuração. O Windows não apaga o .exe em execução nem o log aberto: um cmd oculto espera
+// este processo encerrar (o chamador deve sair logo em seguida) e apaga as duas pastas.
+func Desinstalar() error {
+	chave, err := registry.OpenKey(registry.CURRENT_USER, chaveIniciar, registry.SET_VALUE)
+	if err == nil {
+		err = chave.DeleteValue(valorIniciar)
+		chave.Close()
+	}
+	if err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return err
+	}
+
+	pastaPrograma, err := pasta()
+	if err != nil {
+		return err
+	}
+	pastaConfig, err := config.Diretorio()
+	if err != nil {
+		return err
+	}
+	remocao := exec.Command("cmd.exe")
+	remocao.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: semJanela,
+		CmdLine: fmt.Sprintf(`cmd.exe /c ping 127.0.0.1 -n %d >nul & rmdir /s /q "%s" & rmdir /s /q "%s"`,
+			segundosAntesDeRemover+1, pastaPrograma, pastaConfig),
+	}
+	if err := remocao.Start(); err != nil {
+		return err
+	}
+	return remocao.Process.Release()
 }
 
 // InstanciaUnica devolve false se outra cópia do agente já está rodando.

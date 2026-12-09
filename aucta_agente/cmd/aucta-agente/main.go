@@ -54,6 +54,12 @@ func main() {
 	// A cópia instalada abre com o sistema e nunca fala com o vendedor: problemas só vão para o
 	// log e aparecem no status do CRM.
 	cfg, err := garantirConfig(ctx, sistema)
+	// A cópia instalada nunca tem pacote ao lado: sem identidade ela foi desconectada e sobrou.
+	if errors.Is(err, ativacao.ErrSemPacote) {
+		log.Print("agente sem identidade; removendo")
+		desinstalar()
+		return
+	}
 	if err != nil {
 		log.Print(err)
 		return

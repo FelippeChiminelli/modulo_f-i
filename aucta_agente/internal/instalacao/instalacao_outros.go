@@ -8,3 +8,5 @@ func Instalado() bool { return true }
 func Instalar() error { return nil }
 
 func InstanciaUnica() bool { return true }
+
+func Desinstalar() error { return nil }
