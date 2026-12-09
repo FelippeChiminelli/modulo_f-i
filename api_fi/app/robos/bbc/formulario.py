@@ -1,0 +1,117 @@
+"""Cliente, bem e entrada no BBC. Devolve o JSON da última simulação; não segue para a proposta."""
+
+import time
+from decimal import Decimal
+from typing import Any
+
+from playwright.sync_api import Page, Response
+
+from app.robos.bbc import seletores as s
+from app.robos.bbc.veiculo import escolher_veiculo
+from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.tela import aviso_visivel
+from app.robos.teclado import digitar_moeda, digitar_texto
+from app.robos.valores import celular_nacional
+
+ESPERA_ETAPA_S = 40
+# O Avançar dos bens cria o rascunho e calcula as parcelas antes de abrir a tela.
+ESPERA_SIMULACAO_MS = 90_000
+
+
+def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
+    """JSON da simulação, ou {"aviso": texto} se o banco parar no cliente."""
+    _validar(pedido)
+    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+    aviso = _informar_cliente(pagina, pedido)
+    if aviso:
+        return {"aviso": aviso}
+    pagina.get_by_role("button", name=s.BOTAO_ADICIONAR, exact=True).click()
+    escolher_veiculo(pagina, pedido)
+    _voltar_aos_bens(pagina, pedido)
+    _escolher_uf(pagina, pedido.uf_licenciamento or "")
+    dados = _simular(pagina, lambda: pagina.get_by_role("button", name=s.BOTAO_AVANCAR).click())
+    return _ajustar_entrada(pagina, dados, pedido.entrada)
+
+
+def _validar(pedido: PedidoSimulacao) -> None:
+    if len(celular_nacional(pedido.telefone or "")) < 10:
+        raise ErroRobo("O BBC exige o celular do cliente com DDD.")
+    if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
+        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+
+
+def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> str | None:
+    campo_cpf = pagina.locator(s.CPF)
+    campo_cpf.wait_for(state="visible")
+    digitar_texto(campo_cpf, pedido.cpf, "CPF")
+    digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
+    return _avancar_cliente(pagina)
+
+
+def _avancar_cliente(pagina: Page) -> str | None:
+    """Avançar consulta o cliente (pré-análise). Devolve o aviso se o banco parar aqui."""
+    pagina.get_by_role("button", name=s.BOTAO_AVANCAR).click()
+    bens = pagina.get_by_text(s.SUBTOTAL)
+    limite = time.monotonic() + ESPERA_ETAPA_S
+    while time.monotonic() < limite:
+        if bens.is_visible():
+            return None
+        aviso = aviso_visivel(pagina, (s.AVISO,))
+        if aviso:
+            return aviso
+        pagina.wait_for_timeout(500)
+    raise ErroRobo("O BBC não passou da tela do cliente.")
+
+
+def _voltar_aos_bens(pagina: Page, pedido: PedidoSimulacao) -> None:
+    """Em lojas sem decisômetro, o portal volta à tela do cliente (já preenchida) depois do bem."""
+    digitar_moeda(pagina.locator(s.VALOR_VENDA), pedido.valor_veiculo, "Valor da venda")
+    pagina.get_by_role("button", name=s.BOTAO_CONFIRMAR_BEM, exact=True).click()
+    bens, cliente = pagina.get_by_text(s.SUBTOTAL), pagina.locator(s.CPF)
+    bens.or_(cliente).first.wait_for(state="visible")
+    if not bens.is_visible():
+        aviso = _avancar_cliente(pagina)
+        if aviso:
+            raise ErroRobo(f"O BBC parou ao voltar para os bens: {aviso}")
+
+
+def _escolher_uf(pagina: Page, uf: str) -> None:
+    campo = pagina.locator(s.UF).last
+    if not uf or campo.inner_text().strip().upper() == uf.upper():
+        return
+    campo.click()
+    pagina.get_by_role("option", name=uf.upper(), exact=True).click()
+
+
+def _ajustar_entrada(pagina: Page, dados: dict[str, Any], entrada: Decimal | None) -> dict[str, Any]:
+    """O BBC abre na entrada mínima. Fora da faixa, usa o limite mais próximo; a leitura avisa."""
+    if entrada is None:
+        return dados
+    minimo, maximo = Decimal(str(dados["minValue"])), Decimal(str(dados["maxValue"]))
+    alvo = min(max(entrada, minimo), maximo)
+    if alvo == Decimal(str(dados.get("downPaymentValue") or 0)):
+        return dados
+    return _simular(pagina, lambda: digitar_moeda(pagina.locator(s.ENTRADA), alvo, "Entrada"))
+
+
+def _simular(pagina: Page, acao) -> dict[str, Any]:
+    with pagina.expect_response(_e_simulacao, timeout=ESPERA_SIMULACAO_MS) as resposta:
+        acao()
+    return _corpo(resposta.value)
+
+
+def _e_simulacao(resposta: Response) -> bool:
+    return resposta.request.method == "POST" and resposta.url.endswith(s.API_SIMULACAO)
+
+
+def _corpo(resposta: Response) -> dict[str, Any]:
+    try:
+        corpo = resposta.json()
+    except Exception as erro:
+        raise ErroRobo(f"O BBC respondeu a simulação sem dados (HTTP {resposta.status}).") from erro
+    if resposta.status >= 400:
+        mensagem = corpo.get("message") if isinstance(corpo, dict) else None
+        falha = ErroRobo(f"O BBC recusou a simulação (HTTP {resposta.status}).")
+        falha.mensagem_banco = mensagem if isinstance(mensagem, str) else None
+        raise falha
+    return corpo
