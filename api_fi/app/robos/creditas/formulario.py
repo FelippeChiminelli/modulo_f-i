@@ -8,7 +8,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.creditas import seletores as s
-from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import pressionar_tecla, digitar_texto
 from app.robos.valores import formatar_reais, ler_reais
 
@@ -138,7 +138,7 @@ def _esperar_rotulo(pagina: Page) -> str:
             ultimo = texto
             repetido = 0
         pagina.wait_for_timeout(700)
-    raise ErroRobo("A Creditas não mostrou as parcelas")
+    raise PortalIndisponivel("A Creditas demorou para mostrar as parcelas")
 
 
 def _esperar_recalculo(pagina: Page, anterior: str) -> None:

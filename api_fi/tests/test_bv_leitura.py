@@ -1,7 +1,7 @@
 from decimal import Decimal
 
-from app.robos.bv.leitura import ler_recusa_login, ler_resultado_aprovado
-from app.robos.modelos import CredencialInvalida, ForaDoHorario, PortalIndisponivel
+from app.robos.bv.leitura import com_aviso_do_portal, ler_recusa_login, ler_resultado_aprovado
+from app.robos.modelos import CredencialInvalida, ErroRobo, ForaDoHorario, PortalIndisponivel
 from app.robos.valores import digitos_centavos, formatar_reais, interpretar_valor_digitado
 
 TELA_APROVADO = """Aprovado 🎉
@@ -173,3 +173,16 @@ def test_valores_em_reais():
     assert interpretar_valor_digitado("75.900,00") == Decimal("75900.00")
     assert interpretar_valor_digitado("75900") == Decimal("75900")
     assert interpretar_valor_digitado("75.900") == Decimal("75900")
+
+
+def test_tela_de_instabilidade_do_bv_vira_portal_fora_para_repetir():
+    aviso = "Não foi possível mostrar as informações agora Por favor, tente de novo mais tarde. Ir para a página inicial"
+    erro = com_aviso_do_portal(ErroRobo("O BV não liberou o veículo após a pré-análise"), aviso)
+    assert isinstance(erro, PortalIndisponivel)
+    assert erro.mensagem_banco == aviso
+
+
+def test_aviso_de_dado_do_cliente_continua_erro_de_dados():
+    original = ErroRobo("O BV não liberou o veículo após a pré-análise")
+    erro = com_aviso_do_portal(original, "CPF com restrição para esta operação")
+    assert erro is original and erro.mensagem_banco == "CPF com restrição para esta operação"

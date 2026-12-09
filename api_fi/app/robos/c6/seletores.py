@@ -15,6 +15,10 @@ SENHA = "#password"
 BOTAO_ACESSAR = "#kc-login"
 ERRO_LOGIN = "#input-error, .alert-error, .kc-feedback-text"
 BOTAO_NOVA = "CRIAR UMA NOVA PROPOSTA"
+# Aviso "Sua senha expira em N dias" depois do login; adiar só fecha o aviso.
+BOTAO_TROCAR_DEPOIS = "TROCAR SENHA DEPOIS"
+# Aviso "Sua senha expira em N dias" depois do login; adiar só fecha o aviso.
+BOTAO_TROCAR_DEPOIS = "TROCAR SENHA DEPOIS"
 
 CPF = "[formcontrolname=numeroDocumento]"
 CELULAR = "[formcontrolname=celular]"

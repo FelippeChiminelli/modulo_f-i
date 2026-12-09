@@ -13,6 +13,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos import sessoes
 from app.robos.bv import seletores as s
 from app.robos.bv.leitura import (
+    com_aviso_do_portal,
     ler_recusa_login,
     ler_resultado_aprovado,
     ler_resultado_reprovado,
@@ -59,9 +60,11 @@ def simular(
         except VersaoAmbigua:
             raise
         except ErroRobo as erro:
-            erro.mensagem_banco = aviso_visivel(pagina, s.AVISOS)
+            falha = com_aviso_do_portal(erro, aviso_visivel(pagina, s.AVISOS))
             salvar_captura(pagina, pasta_capturas, "bv")
-            raise
+            if falha is erro:
+                raise
+            raise falha from erro
         except ErroPlaywright as erro:
             falha = PortalIndisponivel("O portal do BV não respondeu como esperado")
             falha.mensagem_banco = aviso_visivel(pagina, s.AVISOS)

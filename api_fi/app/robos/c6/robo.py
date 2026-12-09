@@ -4,6 +4,7 @@ Login pelo Keycloak do C6, etapa 1 (cliente e veículo) e SIMULAR. Para na etapa
 parcelas na tela. Não clica em CONTINUAR, que segue para a proposta.
 """
 
+import logging
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -16,6 +17,8 @@ from app.robos.c6.leitura import ler_ofertas
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
+
+log = logging.getLogger(__name__)
 
 ESPERA_MS = 30_000
 # O site do C6 baixa mais de 20 MB antes do login; pelo túnel da loja, a primeira vez passa de 30 s.
@@ -67,8 +70,14 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     pagina.locator(s.USUARIO).fill(usuario)
     pagina.locator(s.SENHA).fill(senha)
     pagina.locator(s.BOTAO_ACESSAR).click()
+    nova = pagina.get_by_role("button", name=s.BOTAO_NOVA)
+    adiar = pagina.get_by_role("button", name=s.BOTAO_TROCAR_DEPOIS)
     try:
-        pagina.get_by_role("button", name=s.BOTAO_NOVA).wait_for(state="visible", timeout=ESPERA_MS)
+        nova.or_(adiar).first.wait_for(state="visible", timeout=ESPERA_MS)
+        if adiar.is_visible():
+            log.warning("A senha do C6 deste login está perto de expirar; o aviso foi adiado")
+            adiar.click()
+            nova.wait_for(state="visible", timeout=ESPERA_MS)
     except ErroPlaywright as erro:
         raise _recusa_login(pagina) from erro
 

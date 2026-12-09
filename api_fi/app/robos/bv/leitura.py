@@ -16,6 +16,7 @@ from app.robos.valores import ler_percentual, ler_reais
 
 _FORA_DO_HORARIO = re.compile(r"hor[áa]rio", re.IGNORECASE)
 _RECAPTCHA = re.compile(r"recaptcha|validar o acesso", re.IGNORECASE)
+_FALHA_TEMPORARIA = re.compile(r"tente de novo mais tarde|tente novamente mais tarde", re.IGNORECASE)
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*(?:R\$\s*)?([\d.]+,\d{2})\s*(.*)", re.IGNORECASE)
 _ENTRADA_LIMITES = re.compile(r"Mínimo:\s*(R\$\s*[\d.,]+)\s*/\s*Máximo:\s*(R\$\s*[\d.,]+)")
 _VENCIMENTO = re.compile(r"\d{2}/\d{2}/\d{4}")
@@ -52,6 +53,15 @@ def ler_resultado_aprovado(texto: str, opcoes_parcela: list[str]) -> ResultadoSi
 
 def ler_resultado_reprovado(texto: str) -> ResultadoSimulacao:
     return ResultadoSimulacao(status="reprovado", mensagem=" ".join(_linhas(texto))[:500])
+
+
+def com_aviso_do_portal(erro: ErroRobo, aviso: str | None) -> ErroRobo:
+    """"Não foi possível mostrar as informações agora" é queda do BV, não dado errado:
+    vira PortalIndisponivel para a simulação ganhar nova tentativa."""
+    if type(erro) is ErroRobo and aviso and _FALHA_TEMPORARIA.search(aviso):
+        erro = PortalIndisponivel(f"O BV ficou instável no meio da simulação. {erro}")
+    erro.mensagem_banco = aviso
+    return erro
 
 
 def ler_recusa_login(texto: str) -> ErroRobo:
