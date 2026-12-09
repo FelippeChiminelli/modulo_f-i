@@ -1,6 +1,6 @@
-//go:build !windows
+//go:build !windows && !darwin
 
-// Package instalacao: fora do Windows o agente roda direto da pasta extraída, sem instalar.
+// Package instalacao: fora do Windows e do macOS o agente roda direto da pasta extraída, sem instalar.
 package instalacao
 
 func Instalado() bool { return true }

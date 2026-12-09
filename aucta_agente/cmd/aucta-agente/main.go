@@ -51,7 +51,7 @@ func main() {
 		log.Print("outra cópia do agente já está em execução")
 		return
 	}
-	// A cópia instalada abre com o Windows e nunca fala com o vendedor: problemas só vão para o
+	// A cópia instalada abre com o sistema e nunca fala com o vendedor: problemas só vão para o
 	// log e aparecem no status do CRM.
 	cfg, err := garantirConfig(ctx, sistema)
 	if err != nil {
@@ -74,7 +74,14 @@ func instalar(ctx context.Context, sistema string) {
 		return
 	}
 	aviso.Mostrar("Aucta Agente instalado e conectado.\n\nEle fica ativo em segundo plano e abre "+
-		"sozinho junto com o Windows. Você já pode simular pelo Aucta.", false)
+		"sozinho junto com o "+nomeDoSistema(sistema)+". Você já pode simular pelo Aucta.", false)
+}
+
+func nomeDoSistema(sistema string) string {
+	if sistema == "macos" {
+		return "Mac"
+	}
+	return "Windows"
 }
 
 // garantirConfig usa a identidade salva ou ativa este computador com o pacote baixado.
@@ -132,9 +139,10 @@ func pastaDoPrograma() string {
 	return filepath.Dir(exe)
 }
 
-// No Windows o agente roda sem janela; o log vai para a pasta de configuração.
+// No Windows o agente roda sem janela e no macOS a cópia instalada roda pelo launchd: nos dois
+// o log vai para a pasta de configuração.
 func configurarLog() {
-	if runtime.GOOS != "windows" {
+	if runtime.GOOS != "windows" && !instalacao.Instalado() {
 		return
 	}
 	dir, err := config.Diretorio()
