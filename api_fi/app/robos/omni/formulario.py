@@ -1,0 +1,148 @@
+"""CPF, telefone, placa e entrada no Omni+. Devolve as respostas da API; não segue para a proposta."""
+
+import re
+from decimal import Decimal
+from typing import Any
+
+from playwright.sync_api import Page
+
+from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.omni import seletores as s
+from app.robos.omni.respostas import Respostas
+from app.robos.tela import aviso_visivel
+from app.robos.teclado import digitar_moeda, digitar_texto
+from app.robos.valores import celular_nacional
+
+ESPERA_CPF_S = 90
+ESPERA_ETAPA_S = 60
+# Depois do valor, o Omni roda a análise do veículo e calcula as parcelas ("Preparando opções").
+ESPERA_SIMULACAO_S = 120
+ESPERA_RECALCULO_S = 30
+RECUSA_PADRAO = "O Omni recusou o cliente na análise de crédito."
+
+
+def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
+    """{"simulacao", "veiculo", "prazo", "vencimento"}, ou {"recusa": texto} se a análise barrar."""
+    celular = _validar(pedido)
+    respostas = Respostas(pagina)
+    _abrir_simulacao(pagina)
+    if not _informar_cpf(pagina, pedido.cpf, respostas):
+        return _recusa(pagina)
+    _informar_telefone(pagina, celular)
+    veiculo = _informar_placa(pagina, pedido.placa, respostas)
+    simulacao = _simular(pagina, respostas)
+    if simulacao is None:
+        return _recusa(pagina)
+    requisicao, dados = _ajustar_entrada(pagina, respostas, simulacao, pedido.entrada)
+    return {"simulacao": dados, "veiculo": veiculo, "prazo": _prazo_selecionado(pagina),
+            "vencimento": requisicao.get("firstDueDate")}
+
+
+def _validar(pedido: PedidoSimulacao) -> str:
+    celular = celular_nacional(pedido.telefone or "")
+    if len(celular) != 11:
+        raise ErroRobo("O Omni exige o celular do cliente com DDD (11 dígitos).")
+    return celular
+
+
+def _botao(pagina: Page, texto: str):
+    return pagina.locator(s.BOTAO_VISIVEL, has_text=texto).last
+
+
+def _abrir_simulacao(pagina: Page) -> None:
+    pagina.locator(s.BOTAO, has_text=s.BOTAO_NOVA).click()
+    pagina.locator(s.CDC).check(force=True)
+    pagina.locator(s.PESSOA_FISICA).check(force=True)
+    pagina.locator(s.BOTAO, has_text=s.BOTAO_AUTOMOVEIS).click()
+    _botao(pagina, s.BOTAO_CONTINUAR).click()
+
+
+def _informar_cpf(pagina: Page, cpf: str, respostas: Respostas) -> bool:
+    """O CPF cria a proposta e dispara a análise do cliente. Se ele já tem proposta em
+    andamento, o Omni pergunta se continua; sempre começa uma nova, sem mexer na antiga."""
+    campo = pagina.locator(s.CPF).first
+    digitar_texto(campo, re.sub(r"\D", "", cpf), "CPF")
+    _botao(pagina, s.BOTAO_CONTINUAR).click()
+    nova = pagina.locator(s.BOTAO_VISIVEL, has_text=s.BOTAO_NOVA_SIMULACAO)
+
+    def chegou() -> bool:
+        if nova.count():
+            nova.first.click()
+        return s.URL_TELEFONE in pagina.url
+
+    return respostas.esperar(chegou, ESPERA_CPF_S, "da consulta do CPF")
+
+
+def _informar_telefone(pagina: Page, celular: str) -> None:
+    """O Omni manda ao cliente, por WhatsApp, o convite do Open Finance."""
+    digitar_texto(pagina.locator(s.TELEFONE), celular, "Telefone")
+    _botao(pagina, s.BOTAO_CONTINUAR).click()
+    pagina.wait_for_url(f"**{s.URL_VEICULO}", timeout=ESPERA_ETAPA_S * 1000)
+
+
+def _informar_placa(pagina: Page, placa: str, respostas: Respostas) -> dict[str, Any]:
+    """O Continuar consulta a placa; a UF já vem com a da loja."""
+    digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
+    antes = respostas.contar(s.API_PLACA)
+    _botao(pagina, s.BOTAO_CONTINUAR).click()
+    respostas.esperar(lambda: respostas.ultima(s.API_PLACA, antes) is not None, ESPERA_ETAPA_S, "da consulta da placa")
+    _, consulta = respostas.ultima(s.API_PLACA, antes)
+    if consulta.get("validationStatus") != "SUCCESS" or not consulta.get("vehicles"):
+        raise _placa_recusada(consulta)
+    pagina.wait_for_url(f"**{s.URL_VALOR}", timeout=ESPERA_ETAPA_S * 1000)
+    return consulta["vehicles"][0]
+
+
+def _placa_recusada(consulta: dict[str, Any]) -> ErroRobo:
+    if consulta.get("validationStatus") == "PRODUCT_MISMATCH":
+        falha = ErroRobo("A placa não é de automóvel para o Omni")
+        falha.mensagem_banco = (
+            "O Omni classifica este veículo em outro tipo de produto (ex.: utilitário de carga). "
+            "Simule pelo portal do Omni escolhendo o tipo certo."
+        )
+        return falha
+    falha = ErroRobo("O Omni não encontrou a placa")
+    mensagens = " ".join(m for m in consulta.get("messages") or [] if isinstance(m, str))
+    falha.mensagem_banco = mensagens or "O Omni não encontrou esta placa. Confira a placa ou simule pelo portal."
+    return falha
+
+
+def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
+    """O valor de venda é só leitura: o Omni simula pelo valor de cotação da placa."""
+    pagina.locator(s.VALOR_VEICULO).wait_for(state="visible")
+    antes = respostas.contar(s.API_SIMULACAO)
+    _botao(pagina, s.BOTAO_CONTINUAR).click()
+    pronta = lambda: respostas.ultima(s.API_SIMULACAO, antes) is not None  # noqa: E731
+    if not respostas.esperar(pronta, ESPERA_SIMULACAO_S, "da análise do veículo"):
+        return None
+    pagina.locator(s.ENTRADA).wait_for(state="visible")
+    return respostas.ultima(s.API_SIMULACAO, antes)
+
+
+def _ajustar_entrada(pagina: Page, respostas: Respostas, simulacao: tuple, entrada: Decimal | None) -> tuple:
+    """O Omni abre com 30% de entrada. Fora da faixa, usa o limite mais próximo; a leitura avisa."""
+    requisicao, dados = simulacao
+    detalhes = dados.get("paymentDetails") or {}
+    if entrada is None or not detalhes:
+        return simulacao
+    minimo = Decimal(str(detalhes.get("minDownPaymentAmount") or 0))
+    maximo = Decimal(str(detalhes.get("maxDownPaymentAmount") or entrada))
+    alvo = min(max(entrada, minimo), maximo)
+    if alvo == Decimal(str(detalhes.get("downPayment") or 0)):
+        return simulacao
+    antes = respostas.contar(s.API_SIMULACAO)
+    digitar_moeda(pagina.locator(s.ENTRADA), alvo, "Entrada")
+    com_alvo = lambda requisicao: Decimal(str(requisicao.get("downPayment", -1))) == alvo  # noqa: E731
+    respostas.esperar(lambda: respostas.achar(s.API_SIMULACAO, antes, com_alvo) is not None,
+                      ESPERA_RECALCULO_S, "do recálculo da entrada")
+    return respostas.achar(s.API_SIMULACAO, antes, com_alvo)
+
+
+def _prazo_selecionado(pagina: Page) -> int | None:
+    cartao = pagina.locator(s.PRAZO_SELECIONADO).first
+    achado = re.search(r"(\d+)\s*x", cartao.inner_text()) if cartao.count() else None
+    return int(achado.group(1)) if achado else None
+
+
+def _recusa(pagina: Page) -> dict[str, Any]:
+    return {"recusa": aviso_visivel(pagina, (s.AVISO,)) or RECUSA_PADRAO}

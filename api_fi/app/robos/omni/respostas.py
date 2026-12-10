@@ -1,0 +1,73 @@
+"""Respostas da API do Omni+ que o robô lê: análise do cliente, placa e simulação.
+
+O portal decide sozinho quando chama cada uma (a primeira simulação sai segundos depois de a
+tela abrir), então o robô escuta todas e espera a que precisa.
+"""
+
+import json
+import time
+from typing import Any, Callable
+
+from playwright.sync_api import Page, Response
+
+from app.robos.modelos import PortalIndisponivel
+from app.robos.omni import seletores as s
+
+_ESCUTADAS = (s.API_ANALISE, s.API_PLACA, s.API_SIMULACAO)
+_RESULTADOS_DE_RECUSA = {"REFUSED", "REJECTED", "DENIED", "REPROVED", "DECLINED"}
+
+
+class Respostas:
+    def __init__(self, pagina: Page):
+        self.pagina = pagina
+        self.ultimas: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = {api: [] for api in _ESCUTADAS}
+        pagina.on("response", self._anotar)
+
+    def _anotar(self, resposta: Response) -> None:
+        api = next((api for api in _ESCUTADAS if api in resposta.url), None)
+        if api is None or resposta.request.method == "OPTIONS":
+            return
+        try:
+            corpo = resposta.json()
+        except Exception:
+            return
+        self.ultimas[api].append((_json(resposta.request.post_data), corpo if isinstance(corpo, dict) else {}))
+
+    def contar(self, api: str) -> int:
+        return len(self.ultimas[api])
+
+    def ultima(self, api: str, desde: int = 0) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        lista = self.ultimas[api]
+        return lista[-1] if len(lista) > desde else None
+
+    def achar(self, api: str, desde: int, condicao: Callable[[dict[str, Any]], bool]):
+        """Última resposta recebida depois de `desde` cuja requisição atende a condição."""
+        return next((par for par in reversed(self.ultimas[api][desde:]) if condicao(par[0])), None)
+
+    def recusa(self) -> bool:
+        """A análise de crédito terminou sem deixar seguir."""
+        ultima = self.ultima(s.API_ANALISE)
+        if not ultima or ultima[1].get("analysisStatus") != "DONE":
+            return False
+        corpo = ultima[1]
+        pendencia = corpo.get("analysisPending") or {}
+        return pendencia.get("proceed") is False or str(corpo.get("analysisResult")).upper() in _RESULTADOS_DE_RECUSA
+
+    def esperar(self, pronto: Callable[[], bool], espera_s: int, etapa: str) -> bool:
+        """True quando `pronto`; False se a análise recusou antes. Esgotado o tempo, portal lento."""
+        limite = time.monotonic() + espera_s
+        while time.monotonic() < limite:
+            if pronto():
+                return True
+            if self.recusa():
+                return False
+            self.pagina.wait_for_timeout(500)
+        raise PortalIndisponivel(f"O Omni não passou {etapa}.")
+
+
+def _json(texto: str | None) -> dict[str, Any]:
+    try:
+        dados = json.loads(texto or "")
+    except ValueError:
+        return {}
+    return dados if isinstance(dados, dict) else {}

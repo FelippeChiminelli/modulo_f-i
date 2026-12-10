@@ -80,6 +80,33 @@ def test_valor_em_centavos_sem_perder_zeros():
     assert campo.tabs >= 1
 
 
+class MascaraSemSelecionarTudo(CampoFalso):
+    """Máscara de moeda (Omni) que ignora selecionar tudo: cada Backspace apaga um dígito."""
+
+    def __init__(self, valor: str):
+        super().__init__(moeda=True)
+        self.caracteres = valor
+        self.preenchido = False
+
+    def press(self, tecla: str) -> None:
+        if tecla == "Backspace":
+            self.caracteres = self.caracteres[:-1]
+        elif tecla not in ("ControlOrMeta+A", "End"):
+            super().press(tecla)
+
+    def fill(self, _texto: str) -> None:
+        self.preenchido = True
+
+
+def test_moeda_apaga_digito_a_digito_quando_selecionar_tudo_nao_funciona():
+    campo = MascaraSemSelecionarTudo("3049680")
+
+    digitar_moeda(campo, Decimal("30000"), "Entrada")
+
+    assert campo.input_value() == "30.000,00"
+    assert not campo.preenchido
+
+
 def test_valor_que_nunca_confere_gera_erro_claro():
     campo = CampoFalso(moeda=True, engole_tudo=True)
 

@@ -8,6 +8,7 @@ from app.robos.c6 import robo as robo_c6
 from app.robos.creditas import robo as robo_creditas
 from app.robos.daycoval import robo as robo_daycoval
 from app.robos.itau import robo as robo_itau
+from app.robos.omni import robo as robo_omni
 from app.robos.pan import robo as robo_pan
 from app.robos.santander import robo as robo_santander
 from app.robos.modelos import PedidoSimulacao, ResultadoSimulacao
@@ -37,4 +38,5 @@ ROBOS: dict[str, Robo] = {
     "336": robo_c6.simular,
     "237": robo_bradesco.simular,
     "378": robo_bbc.simular,
+    "613": robo_omni.simular,
 }

@@ -31,7 +31,12 @@ def limpar_campo(campo, forcar_clique: bool = False) -> None:
     campo.click(force=forcar_clique)
     campo.press("ControlOrMeta+A")
     campo.press("Backspace")
-    # Algumas máscaras de moeda (C6) ignoram selecionar tudo e devolvem o valor inteiro.
+    # Algumas máscaras de moeda (C6, Omni) ignoram selecionar tudo e devolvem o valor inteiro.
+    restante = campo.input_value()
+    if restante:
+        campo.press("End")
+        for _ in range(len(restante)):
+            campo.press("Backspace")
     if campo.input_value():
         campo.fill("")
 
