@@ -20,6 +20,7 @@ from app.robos.modelos import (
 from app.robos.valores import interpretar_valor_digitado
 from app.simulacoes import repositorio
 from app.simulacoes.bancos import ROBOS
+from app.simulacoes.mensagens import limpar_aviso, mensagem_do_erro
 from app.simulacoes.tunel import proxy_do_vendedor
 
 log = logging.getLogger(__name__)
@@ -81,7 +82,9 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
             log.info("Simulação %s no banco %s volta para a fila: %s", simulacao_id, banco, erro)
             repositorio.devolver_para_fila(simulacao_id)
             return
-        falhar(tipo_do_erro(erro), erro.mensagem_banco or str(erro))
+        tipo = tipo_do_erro(erro)
+        log.warning("Simulação %s no banco %s terminou em %s: %s | banco: %s", simulacao_id, banco, tipo, erro, erro.mensagem_banco)
+        falhar(tipo, mensagem_do_erro(tipo, str(erro), erro.mensagem_banco))
         return
     except Exception:
         log.exception("Simulação %s falhou no banco %s", simulacao_id, banco)
@@ -89,6 +92,8 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
         return
 
     repositorio.marcar_credencial(profile_id, banco, "valida")
+    if resultado.status == "reprovado":
+        resultado.mensagem = limpar_aviso(resultado.mensagem)
     repositorio.finalizar_simulacao(simulacao_id, "concluida", resultado=resultado.model_dump(mode="json"))
 
 

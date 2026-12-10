@@ -11,7 +11,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from app.robos.daycoval import seletores as s
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
 from app.robos.daycoval.listas import abrir, clicar_opcao, sem_spinner
-from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
 
@@ -163,7 +163,7 @@ def _moeda(pagina: Page, controle: str, valor: Decimal, nome: str) -> bool:
         pressionar_tecla(campo, digito)
     if not moeda_confere(campo.input_value(), valor):
         esperado = formatar_reais(valor).removeprefix("R$ ")
-        raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
+        raise PortalIndisponivel(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
     campo.press("Tab")
     return True
 
@@ -188,7 +188,7 @@ def _data(campo, iso: str) -> None:
         campo.page.wait_for_timeout(1_000)
         if campo.input_value() == esperado:
             return
-    raise ErroRobo(f"Data de nascimento ficou '{campo.input_value()}'.")
+    raise PortalIndisponivel(f"Data de nascimento ficou '{campo.input_value()}'.")
 
 
 def _esperar_recalculo(pagina: Page, antes: str) -> None:
@@ -202,7 +202,7 @@ def _esperar_recalculo(pagina: Page, antes: str) -> None:
             timeout=ESPERA_MS,
         )
     except ErroPlaywright as erro:
-        raise ErroRobo("O Daycoval não recalculou as parcelas com o valor informado.") from erro
+        raise PortalIndisponivel("O Daycoval não recalculou as parcelas com o valor informado.") from erro
     pagina.wait_for_timeout(800)
 
 

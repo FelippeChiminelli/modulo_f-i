@@ -8,7 +8,7 @@ Aqui cada tecla espera o campo mudar antes da próxima, e o texto final é confe
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import PortalIndisponivel
 from app.robos.valores import digitos_centavos, formatar_reais, ler_reais, zeros_faltantes
 
 ESPERAS_POR_TECLA = 25
@@ -50,7 +50,7 @@ def digitar_texto(campo, texto: str, nome: str, forcar_clique: bool = False) -> 
         if _mesmo_texto(campo.input_value(), texto):
             campo.press("Tab")
             return
-    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{texto}'")
+    raise PortalIndisponivel(f"{nome} ficou '{campo.input_value()}', esperado '{texto}'")
 
 
 def digitar_moeda(campo, valor: Decimal, nome: str, forcar_clique: bool = False) -> None:
@@ -63,7 +63,7 @@ def digitar_moeda(campo, valor: Decimal, nome: str, forcar_clique: bool = False)
         if moeda_confere(campo.input_value(), valor):
             return
     esperado = formatar_reais(valor).removeprefix("R$ ")
-    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
+    raise PortalIndisponivel(f"{nome} ficou '{campo.input_value()}', esperado '{esperado}'")
 
 
 def moeda_confere(texto: str, valor: Decimal) -> bool:

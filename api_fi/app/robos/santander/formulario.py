@@ -9,7 +9,7 @@ from decimal import Decimal
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
-from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.santander import seletores as s
 from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
 from app.robos.santander.veiculo import confirmar_veiculo
@@ -49,7 +49,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     try:
         expect(botao).to_be_enabled(timeout=10_000)
     except AssertionError as erro:
-        raise ErroRobo("O Santander não liberou o avanço dos dados do veículo") from erro
+        raise PortalIndisponivel("O Santander não liberou o avanço dos dados do veículo") from erro
     botao.click()
     _confirmar_licenciamento(pagina)
     pagina.wait_for_url(s.URL_OFERTAS, timeout=40_000)
@@ -102,7 +102,7 @@ def _digitar_ate_o_valor(campo, valor: Decimal) -> None:
         aviso = _aviso_de_entrada(campo.page)
         if aviso:
             raise ErroRobo(aviso)
-    raise ErroRobo(f"Entrada ficou '{campo.input_value()}', esperado '{formatar_reais(valor)}'")
+    raise PortalIndisponivel(f"Entrada ficou '{campo.input_value()}', esperado '{formatar_reais(valor)}'")
 
 
 def _parcela_visivel(pagina: Page) -> str:
@@ -122,7 +122,7 @@ def _esperar_recalculo(pagina: Page, parcela_anterior: str) -> None:
             timeout=15_000,
         )
     except TempoEsgotado as erro:
-        raise ErroRobo("O Santander não aplicou a entrada informada.") from erro
+        raise PortalIndisponivel("O Santander não aplicou a entrada informada.") from erro
 
 
 def _aviso_de_entrada(pagina: Page) -> str | None:
@@ -147,7 +147,7 @@ def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
     try:
         expect(campo).to_be_enabled(timeout=15_000)
     except AssertionError as erro:
-        raise ErroRobo("O Santander não liberou o valor do veículo.") from erro
+        raise PortalIndisponivel("O Santander não liberou o valor do veículo.") from erro
     digitos = digitos_centavos(valor)
     for _ in range(2):
         _focar_valor(campo)
@@ -158,7 +158,7 @@ def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
         if moeda_confere(campo.input_value(), valor):
             return
     esperado = formatar_reais(valor).removeprefix("R$ ")
-    raise ErroRobo(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
+    raise PortalIndisponivel(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
 
 
 def _focar_valor(campo) -> None:
@@ -199,7 +199,7 @@ def _fechar_simulacoes_anteriores(pagina: Page) -> None:
         caixa = botoes.nth(indice).bounding_box() or {"y": 10**9}
         vazios.append((caixa["y"], indice))
     if not vazios:
-        raise ErroRobo("O Santander mostrou simulações anteriores e não deu para iniciar uma nova")
+        raise PortalIndisponivel("O Santander mostrou simulações anteriores e não deu para iniciar uma nova")
     botoes.nth(sorted(vazios)[0][1]).click()
     aviso.wait_for(state="hidden")
 

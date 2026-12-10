@@ -8,7 +8,7 @@ from playwright.sync_api import Page, Response
 
 from app.robos.bbc import seletores as s
 from app.robos.bbc.veiculo import escolher_veiculo
-from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.tela import aviso_visivel
 from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
@@ -60,7 +60,7 @@ def _avancar_cliente(pagina: Page) -> str | None:
         if aviso:
             return aviso
         pagina.wait_for_timeout(500)
-    raise ErroRobo("O BBC não passou da tela do cliente.")
+    raise PortalIndisponivel("O BBC não passou da tela do cliente.")
 
 
 def _voltar_aos_bens(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -108,7 +108,7 @@ def _corpo(resposta: Response) -> dict[str, Any]:
     try:
         corpo = resposta.json()
     except Exception as erro:
-        raise ErroRobo(f"O BBC respondeu a simulação sem dados (HTTP {resposta.status}).") from erro
+        raise PortalIndisponivel(f"O BBC respondeu a simulação sem dados (HTTP {resposta.status}).") from erro
     if resposta.status >= 400:
         mensagem = corpo.get("message") if isinstance(corpo, dict) else None
         falha = ErroRobo(f"O BBC recusou a simulação (HTTP {resposta.status}).")

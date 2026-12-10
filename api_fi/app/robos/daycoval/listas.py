@@ -3,7 +3,7 @@
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import PortalIndisponivel
 
 
 def abrir(pagina: Page, controle: str, filtro: str | None) -> list[str]:
@@ -72,7 +72,7 @@ def _esperar_lista(pagina: Page, campo, lista) -> None:
             return
         except ErroPlaywright as erro:
             ultimo = erro
-    raise ErroRobo("O Daycoval não abriu a lista.") from ultimo
+    raise PortalIndisponivel("O Daycoval não abriu a lista.") from ultimo
 
 
 def _filtrar(pagina: Page, filtro: str) -> None:

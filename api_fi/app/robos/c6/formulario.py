@@ -101,7 +101,7 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         if erros:
             raise ErroRobo(f"O C6 não aceitou os dados: {erros}")
         pagina.wait_for_timeout(500)
-    raise ErroRobo("O C6 não mostrou as parcelas depois de SIMULAR.")
+    raise PortalIndisponivel("O C6 não mostrou as parcelas depois de SIMULAR.")
 
 
 def _ler_etapa_2(pagina: Page) -> str:

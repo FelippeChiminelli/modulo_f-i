@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.robos.bradesco.leitura import ler_ofertas
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import PortalIndisponivel
 
 # Texto da etapa 3 como o formulário monta: tela, vencimento, painel de custos e retorno.
 TELA = """
@@ -88,6 +88,12 @@ def test_aviso_de_recusa_sem_parcelas_reprova():
     assert "não aprovado" in resultado.mensagem
 
 
-def test_tela_sem_parcelas_e_sem_recusa_e_erro():
-    with pytest.raises(ErroRobo):
+def test_cliente_nao_elegivel_reprova():
+    resultado = ler_ofertas("Cliente não elegível Cliente não elegível para simulação de crédito. Ir pra home")
+
+    assert resultado.status == "reprovado"
+
+
+def test_tela_sem_parcelas_e_sem_recusa_e_falha_do_portal():
+    with pytest.raises(PortalIndisponivel):
         ler_ofertas("Recalculando valores...... Custos detalhados Próximo")

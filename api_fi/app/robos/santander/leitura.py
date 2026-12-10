@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Tarifa
+from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
@@ -50,7 +50,7 @@ def ler_ofertas(
 
     parcelas = _parcelas(plano)
     if not parcelas:
-        raise ErroRobo("O Santander não mostrou as parcelas")
+        raise PortalIndisponivel("O Santander não mostrou as parcelas")
     destaque = _TOTAL.search(plano)
     prazo = int(destaque.group(1)) if destaque else parcelas[0].prazo
     frota = re.search(r"Frota\s+(R\d+)", plano)

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, PedidoSimulacao, ResultadoSimulacao, Tarifa
+from app.robos.modelos import OpcaoParcela, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao, Tarifa
 from app.robos.valores import formatar_reais
 
 _BRASILIA = timezone(timedelta(hours=-3))
@@ -17,7 +17,7 @@ def ler_simulacao(dados: dict[str, Any], pedido: PedidoSimulacao) -> ResultadoSi
     detalhes = dados["simulacao"].get("paymentDetails") or {}
     prazos = [t for t in detalhes.get("termsOfPayment") or [] if t.get("period") and t.get("amount")]
     if not prazos:
-        raise ErroRobo("O Omni não mostrou as parcelas")
+        raise PortalIndisponivel("O Omni não mostrou as parcelas")
     escolhido = next((t for t in prazos if t["period"] == dados.get("prazo")), prazos[0])
     entrada = _decimal(detalhes.get("downPayment"))
     veiculo = dados.get("veiculo") or {}

@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Seguro, Tarifa
+from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import formatar_reais
 
 _RECUSA = re.compile(r"recusad|reprovad|negad|n[ãa]o aprovad|n[ãa]o (?:é|e) poss[íi]vel|restri", re.IGNORECASE)
@@ -17,7 +17,7 @@ def ler_simulacao(dados: dict[str, Any], entrada_pedida: Decimal | None = None) 
         return _parada_no_cliente(dados["aviso"])
     parcelas = _parcelas(dados.get("installments") or [])
     if not parcelas:
-        raise ErroRobo("O BBC não mostrou as parcelas")
+        raise PortalIndisponivel("O BBC não mostrou as parcelas")
     escolhida = next((p for p in dados["installments"] if p.get("selected")), dados["installments"][0])
     entrada = _decimal(dados.get("downPaymentValue"))
     seguros = _seguros(dados)

@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Seguro, Tarifa
+from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _REAIS = r"R\$\s*[\d.]+,\d{2}"
@@ -31,7 +31,7 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     situacao = "aprovado" if chance and chance.group(1).casefold().startswith("altas") else "avaliar"
     parcelas = _parcelas(plano, situacao)
     if not parcelas:
-        raise ErroRobo("O C6 não mostrou as parcelas")
+        raise PortalIndisponivel("O C6 não mostrou as parcelas")
     prazo = _prazo(plano) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
     custos = plano[plano.rfind("Custos detalhados"):]

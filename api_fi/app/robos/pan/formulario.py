@@ -56,7 +56,7 @@ def _escolher_primeira(pagina: Page, campo_id: str, opcao_id: str, nome: str) ->
         pagina.wait_for_timeout(300)
         if campo.input_value().strip():
             return
-    raise ErroRobo(f"Não foi possível escolher o primeiro {nome}")
+    raise PortalIndisponivel(f"Não foi possível escolher o primeiro {nome}")
 
 
 def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -159,7 +159,7 @@ def _digitar_reais(campo, valor: Decimal, nome: str) -> None:
         campo.press("Tab")
         if moeda_confere(campo.input_value(), esperado):
             return
-    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{formatar_reais(esperado)}'")
+    raise PortalIndisponivel(f"{nome} ficou '{campo.input_value()}', esperado '{formatar_reais(esperado)}'")
 
 
 def _simular(pagina: Page, valor: Decimal) -> str:
@@ -174,7 +174,7 @@ def _simular(pagina: Page, valor: Decimal) -> str:
         if recusa.count() and recusa.first.is_visible():
             return _texto_da_recusa(recusa.first)
         pagina.wait_for_timeout(500)
-    raise ErroRobo("O Pan não mostrou a oferta")
+    raise PortalIndisponivel("O Pan não mostrou a oferta")
 
 
 def _texto_da_recusa(titulo) -> str:
@@ -214,4 +214,4 @@ def _ler_cartao(pagina: Page, valor: Decimal) -> tuple[str, bool]:
             return cartao["texto"], bool(cartao["opcoes"].strip())
     if cartoes and cartoes[0]["texto"]:
         return cartoes[0]["texto"], bool(cartoes[0]["opcoes"].strip())
-    raise ErroRobo("O Pan não mostrou a oferta desta simulação")
+    raise PortalIndisponivel("O Pan não mostrou a oferta desta simulação")

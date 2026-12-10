@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Tarifa
+from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
@@ -24,7 +24,7 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
 
     parcelas = _parcelas(plano)
     if not parcelas:
-        raise ErroRobo("A Creditas não mostrou as parcelas")
+        raise PortalIndisponivel("A Creditas não mostrou as parcelas")
     prazo = _prazo(plano) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
 

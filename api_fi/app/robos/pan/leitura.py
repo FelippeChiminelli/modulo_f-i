@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao
+from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao
 
 _PARCELA = re.compile(
     r"(\d+)\s*x\s*R\$\s*([\d.]+,\d{2})\s*(Aprovado|Avaliar|Reprovado)?",
@@ -42,7 +42,7 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     if not parcelas and _RECUSA.search(plano):
         return ResultadoSimulacao(status="reprovado", mensagem=plano[:500], veiculo=nome_do_veiculo(plano))
     if not parcelas:
-        raise ErroRobo("O Pan não mostrou as parcelas")
+        raise PortalIndisponivel("O Pan não mostrou as parcelas")
 
     return ResultadoSimulacao(
         status="reprovado" if _RECUSA.search(plano) else "aprovado",

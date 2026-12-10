@@ -5,7 +5,7 @@ import time
 from playwright.sync_api import Page
 
 from app.robos.bradesco import seletores as s
-from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.tela import ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
@@ -65,7 +65,7 @@ def _avancar(pagina: Page, chegou, espera_s: int) -> str | None:
         if erros:
             raise ErroRobo(f"O Bradesco não aceitou os dados: {erros}")
         pagina.wait_for_timeout(500)
-    raise ErroRobo("O Bradesco não passou para a próxima etapa.")
+    raise PortalIndisponivel("O Bradesco não passou para a próxima etapa.")
 
 
 def _escolher_uf(pagina: Page, uf: str) -> None:

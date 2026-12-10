@@ -4,12 +4,15 @@ import re
 from decimal import Decimal
 
 from app.robos.bradesco.seletores import INICIO_CUSTOS
-from app.robos.modelos import ErroRobo, OpcaoParcela, ResultadoSimulacao, Seguro, Tarifa
+from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _REAIS = r"R\$\s*[\d.]+,\d{2}"
 _PARCELA = re.compile(r"(\d+)x de R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
-_RECUSA = re.compile(r"recusad|reprovad|n[ãa]o aprovad|n[ãa]o foi poss[íi]vel aprovar|cr[ée]dito negado", re.IGNORECASE)
+_RECUSA = re.compile(
+    r"recusad|reprovad|n[ãa]o aprovad|n[ãa]o foi poss[íi]vel aprovar|cr[ée]dito negado|n[ãa]o eleg[íi]vel",
+    re.IGNORECASE,
+)
 _SEGURO = "Seguro Proteção Financeira"
 _TARIFAS = (
     "Tarifa de cadastro",
@@ -28,7 +31,7 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     if not parcelas:
         if _RECUSA.search(plano):
             return ResultadoSimulacao(status="reprovado", mensagem=plano[:500])
-        raise ErroRobo("O Bradesco não mostrou as parcelas")
+        raise PortalIndisponivel("O Bradesco não mostrou as parcelas")
     prazo = _prazo(custos) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
     seguros = _seguros(principal, custos)

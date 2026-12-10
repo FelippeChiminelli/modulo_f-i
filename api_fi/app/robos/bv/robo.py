@@ -201,7 +201,7 @@ def _digitar_valor(campo: Locator, valor) -> None:
         campo.press("Backspace")
         campo.press(digitos[-1])
     if campo.input_value() != esperado:
-        raise ErroRobo(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
+        raise PortalIndisponivel(f"Valor do veículo ficou '{campo.input_value()}', esperado '{esperado}'")
     campo.press("Tab")
 
 

@@ -75,7 +75,7 @@ def _continuar(pagina: Page, url: str, falha: str) -> None:
     try:
         pagina.wait_for_url(url, timeout=ESPERA_ETAPA_MS)
     except ErroPlaywright as erro:
-        raise ErroRobo(falha) from erro
+        raise PortalIndisponivel(falha) from erro
 
 
 def _escolher_estado(pagina: Page, uf: str) -> None:
@@ -109,7 +109,7 @@ def _digitar_reais(campo, valor: Decimal, nome: str, apagar: bool) -> None:
         if _valor_reais(campo.input_value()) == esperado:
             return
         apagar = True
-    raise ErroRobo(f"{nome} ficou '{campo.input_value()}', esperado '{formatar_reais(esperado)}'")
+    raise PortalIndisponivel(f"{nome} ficou '{campo.input_value()}', esperado '{formatar_reais(esperado)}'")
 
 
 def _apagar_reais(campo) -> None:
@@ -120,7 +120,7 @@ def _apagar_reais(campo) -> None:
             return
         campo.press("Backspace")
         campo.page.wait_for_timeout(30)
-    raise ErroRobo("Não consegui limpar o valor na Creditas.")
+    raise PortalIndisponivel("Não consegui limpar o valor na Creditas.")
 
 
 def _esperar_rotulo(pagina: Page) -> str:
@@ -152,7 +152,7 @@ def _esperar_recalculo(pagina: Page, anterior: str) -> None:
             if _rotulo_48(pagina) == agora:
                 return
         pagina.wait_for_timeout(400)
-    raise ErroRobo("A Creditas não recalculou a entrada")
+    raise PortalIndisponivel("A Creditas não recalculou a entrada")
 
 
 def _entrada_invalida(pagina: Page) -> bool:
@@ -189,7 +189,7 @@ def _esperar_preenchido(campo, falha: str) -> str:
         if len(valor) > 2:
             return valor
         campo.page.wait_for_timeout(400)
-    raise ErroRobo(falha)
+    raise PortalIndisponivel(falha)
 
 
 def _valor_reais(texto: str | None) -> Decimal | None:
