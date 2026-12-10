@@ -44,6 +44,7 @@ def test_le_parcelas_taxas_e_veiculo():
     assert resultado.parcelas[0].valor == Decimal("1715.14")
     assert resultado.taxa_mensal == Decimal("2.56")
     assert resultado.cet_mensal == Decimal("3.31")
+    assert (resultado.taxa_anual, resultado.cet_anual) == (Decimal("35.44"), Decimal("47.81"))
     assert resultado.primeiro_vencimento == "07/01/2027"
     assert [tarifa.nome for tarifa in resultado.tarifas] == [
         "Tarifa de cadastro",

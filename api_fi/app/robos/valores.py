@@ -21,6 +21,12 @@ def ler_percentual(texto: str) -> Decimal | None:
     return Decimal(achado.group(1).replace(",", "."))
 
 
+def anual_composta(mensal: Decimal) -> Decimal:
+    """1,99% a.m. -> 26,68% a.a.: (1 + i)^12 - 1, a conta do Banco Central para o CET anual.
+    O portal arredonda a mensal; a anual calculada pode diferir uns centésimos da do banco."""
+    return (((1 + mensal / 100) ** 12 - 1) * 100).quantize(Decimal("0.01"))
+
+
 def formatar_reais(valor: Decimal) -> str:
     """Decimal('75900') -> 'R$ 75.900,00', igual à máscara dos portais."""
     texto = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")

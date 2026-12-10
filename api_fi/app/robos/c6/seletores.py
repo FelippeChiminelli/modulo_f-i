@@ -37,6 +37,8 @@ PARCELA_CUSTOS = re.compile(r"Parcelas (\d+)x de R\$\s*([\d.]+,\d{2})")
 RECUSA = "Proposta não atende requisitos"
 INDISPONIVEL = "Sistema indisponível"
 CUSTOS = "Custos detalhados"
+# Entrada mínima, recomendada e máxima só aparecem como pontos no círculo da entrada.
+MARCADORES = "wl-slider circle.marker"
 LOJISTA = "Configurações do lojista"
 RETORNO = "[formcontrolname=percentage]"
 FECHAR = "close"

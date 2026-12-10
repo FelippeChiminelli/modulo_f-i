@@ -9,6 +9,8 @@ from app.robos.valores import ler_percentual, ler_reais
 _REAIS = r"R\$\s*[\d.]+,\d{2}"
 _PARCELA = re.compile(r"(\d+)x de R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _RECUSA = re.compile(r"Proposta n[ãa]o atende requisitos\s*(.*?)\s*(?:AJUSTAR PROPOSTA|VOLTAR PARA O IN[ÍI]CIO|$)", re.IGNORECASE)
+_GRAUS_DO_CIRCULO = Decimal(320)
+_CENTAVOS = Decimal("0.01")
 _SEGUROS = ("Seguro proteção financeira", "Seguro proteção premiada")
 _TARIFAS = (
     ("Tarifa de avaliação do bem", "Tarifa de avaliação do bem"),
@@ -33,13 +35,18 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     prazo = _prazo(plano) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
     custos = plano[plano.rfind("Custos detalhados"):]
+    valor_veiculo = _valor_do_veiculo(plano)
+    entrada = _reais(custos, "Valor de entrada")
+    limites = limites_da_entrada(plano, valor_veiculo, entrada)
 
     return ResultadoSimulacao(
         status="aprovado",
         mensagem=_mensagem(plano, chance),
         veiculo=_veiculo(plano),
-        valor_veiculo=_valor_do_veiculo(plano),
-        entrada=_reais(custos, "Valor de entrada"),
+        valor_veiculo=valor_veiculo,
+        entrada=entrada,
+        entrada_minima=limites.get("min"),
+        entrada_maxima=limites.get("max"),
         valor_liberado=_reais(custos, "Valor liberado"),
         valor_financiado=_reais(custos, "Valor financiado"),
         prazo_selecionado=prazo,
@@ -53,6 +60,21 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
         primeiro_vencimento=_vencimento(plano),
         retorno=_retorno(plano),
     )
+
+
+def limites_da_entrada(texto: str, valor_veiculo: Decimal | None, entrada: Decimal | None) -> dict[str, Decimal]:
+    """O círculo da entrada vai de 0 (0°) ao valor do veículo (320°). O marcador da entrada
+    atual confere a escala; se não bater, a tela mudou e os limites ficam de fora.
+    O giro vem com 3 casas, por isso o valor sai arredondado ao real."""
+    achado = re.search(r"Marcadores:((?:\s+\w+=[-\d.]+)+)", texto)
+    if not achado or not valor_veiculo:
+        return {}
+    graus = {nome: Decimal(giro) for nome, giro in re.findall(r"(\w+)=([-\d.]+)", achado.group(1))}
+    em_reais = {nome: (giro / _GRAUS_DO_CIRCULO * valor_veiculo).quantize(Decimal(1)).quantize(_CENTAVOS) for nome, giro in graus.items()}
+    atual = em_reais.get("current")
+    if entrada is None or atual is None or abs(atual - entrada) > valor_veiculo / 100:
+        return {}
+    return em_reais
 
 
 def _parcelas(texto: str, situacao: str) -> list[OpcaoParcela]:

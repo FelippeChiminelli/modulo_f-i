@@ -59,6 +59,8 @@ def ler_ofertas(
         status="aprovado",
         veiculo=veiculo,
         entrada=_primeiro_rotulo(plano, "Entrada"),
+        entrada_minima=_primeiro_rotulo(plano, "Valor mínimo:"),
+        entrada_maxima=_primeiro_rotulo(plano, "Valor máximo:"),
         valor_financiado=_primeiro_rotulo(plano, "Valor financiado"),
         prazo_selecionado=prazo,
         parcelas=parcelas,

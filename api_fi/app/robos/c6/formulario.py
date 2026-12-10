@@ -115,7 +115,19 @@ def _ler_etapa_2(pagina: Page) -> str:
     principal = _principal_com_seguros(pagina, custos)
     vencimento = pagina.locator("[formcontrolname=dataDeVencimento]").input_value()
     retorno = ler_painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value(), s.FECHAR)
-    return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}"
+    return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}\n{_marcadores(pagina)}"
+
+
+def _marcadores(pagina: Page) -> str:
+    """'Marcadores: min=32 recommended=48 max=303.984 current=160.16', em graus do círculo."""
+    pares = pagina.locator(s.MARCADORES).evaluate_all(
+        """els => els.map(e => {
+            const nome = [...e.classList].find(c => c.endsWith('-marker') && c !== 'marker');
+            const giro = (e.style.transform.match(/rotate\\(([-\\d.]+)deg\\)/) || [])[1];
+            return nome && giro ? `${nome.replace('-marker', '')}=${giro}` : '';
+        })"""
+    )
+    return "Marcadores: " + " ".join(p for p in pares if p)
 
 
 def _principal_com_seguros(pagina: Page, custos: str) -> str:

@@ -1,7 +1,9 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.robos.valores import anual_composta
 
 
 class PedidoSimulacao(BaseModel):
@@ -60,6 +62,15 @@ class ResultadoSimulacao(BaseModel):
     primeiro_vencimento: str | None = None
     tabela_comercial: str | None = None
     retorno: str | None = None
+
+    @model_validator(mode="after")
+    def _completar_anuais(self) -> "ResultadoSimulacao":
+        """Banco que só mostra a taxa mensal: a anual sai da composta. A informada pelo banco vale mais."""
+        if self.taxa_anual is None and self.taxa_mensal is not None:
+            self.taxa_anual = anual_composta(self.taxa_mensal)
+        if self.cet_anual is None and self.cet_mensal is not None:
+            self.cet_anual = anual_composta(self.cet_mensal)
+        return self
 
 
 class ErroRobo(Exception):

@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.robos.c6.leitura import ler_ofertas
+from app.robos.c6.leitura import limites_da_entrada, ler_ofertas
 from app.robos.modelos import ErroRobo
 
 TELA = """
@@ -92,6 +92,30 @@ def test_recusa_fora_da_politica():
     assert resultado.mensagem == (
         "Proposta não atende requisitos. Fora da Politica (Consulte seu Gerente de Negócios C6 Bank)"
     )
+
+
+MARCADORES = "Marcadores: min=32 recommended=48 max=303.984 current=160.16"
+
+
+def test_entrada_minima_e_maxima_pelos_marcadores_do_circulo():
+    limites = limites_da_entrada(MARCADORES, Decimal("99900"), Decimal("50000"))
+
+    assert limites["min"] == Decimal("9990.00")
+    assert limites["max"] == Decimal("94900.00")
+    assert limites["recommended"] == Decimal("14985.00")
+
+
+def test_marcador_atual_fora_da_escala_descarta_os_limites():
+    assert limites_da_entrada(MARCADORES, Decimal("99900"), Decimal("30000")) == {}
+    assert limites_da_entrada("sem marcadores", Decimal("99900"), Decimal("50000")) == {}
+
+
+def test_tela_completa_preenche_a_entrada_minima():
+    graus = Decimal(50000) / Decimal(107900) * 320
+    resultado = ler_ofertas(f"{TELA}\nMarcadores: min=32 max=300 current={graus:.3f}")
+
+    assert resultado.entrada_minima == Decimal("10790.00")
+    assert resultado.entrada_maxima == Decimal("101156.00")
 
 
 def test_sem_parcelas_e_sem_recusa_e_erro():

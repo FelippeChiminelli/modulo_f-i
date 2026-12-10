@@ -38,6 +38,17 @@ def test_le_parcelas_taxas_e_tarifas():
     assert resultado.tabela_comercial == "Frota R3"
     assert [p.prazo for p in resultado.parcelas] == [60, 48, 36, 24, 12]
     assert resultado.parcelas[0].valor == Decimal("2662.81")
+    assert resultado.entrada_minima is None
+
+
+def test_le_a_entrada_minima_do_slider():
+    texto = f"Padrão Flex Entrada R$ 20.000,00 Valor mínimo: R$ 9.990,00 Entrada recomendada: R$ 19.980,00 {OFERTAS}"
+
+    resultado = ler_ofertas(texto)
+
+    assert resultado.entrada == Decimal("20000.00")
+    assert resultado.entrada_minima == Decimal("9990.00")
+    assert resultado.entrada_maxima is None
     assert {t.nome: t.valor for t in resultado.tarifas}["IOF"] == Decimal("2631.81")
 
 

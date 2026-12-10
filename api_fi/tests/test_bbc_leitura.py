@@ -58,6 +58,8 @@ def test_le_parcelas_com_o_prazo_escolhido_primeiro():
     assert resultado.parcelas[0].valor == Decimal("1675.18")
     assert resultado.prazo_selecionado == 60
     assert resultado.taxa_mensal == Decimal("1.99")
+    assert resultado.taxa_anual == Decimal("26.68")
+    assert resultado.cet_mensal is None and resultado.cet_anual is None
     assert resultado.entrada == Decimal("20000.00")
     assert resultado.entrada_minima == Decimal("13980.00")
     assert resultado.entrada_maxima == Decimal("62910.00")

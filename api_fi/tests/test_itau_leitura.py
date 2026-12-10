@@ -23,6 +23,7 @@ def test_mensagem_com_valor_em_reais_nao_corta_no_milhar():
     )
     resultado = ler_condicoes(texto, LINHAS, "R$ 60.000,00")
     assert resultado.mensagem == "Alta chance de aprovação a partir de R$ 11.000,00 de entrada."
+    assert resultado.entrada_minima == Decimal("11000.00")
 
 
 def test_le_condicoes_com_chance_de_aprovacao():
@@ -30,10 +31,12 @@ def test_le_condicoes_com_chance_de_aprovacao():
 
     assert resultado.status == "aprovado"
     assert resultado.mensagem == "Alta chance de aprovação com essa entrada."
+    assert resultado.entrada_minima is None
     assert resultado.veiculo == "NISSAN KICKS SV NAC 1.6 16V CVT 4P"
     assert resultado.valor_financiado == Decimal("60000.00")
     assert resultado.prazo_selecionado == 48
     assert resultado.taxa_mensal == Decimal("1.98")
+    assert resultado.taxa_anual == Decimal("26.53")
     assert [p.prazo for p in resultado.parcelas] == [60, 48, 12]
     assert resultado.parcelas[0].situacao == "avaliar"
     assert resultado.parcelas[0].valor == Decimal("2014.50")

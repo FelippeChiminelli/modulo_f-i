@@ -13,6 +13,8 @@ _VEICULO = re.compile(r"Veículo\s+(.+?)\s+Valor do veículo", re.IGNORECASE)
 _CONDICOES = "condições de financiamento"
 # Ponto entre dígitos é milhar ("R$ 11.000,00"), não fim da frase.
 _MENSAGEM = re.compile(r"((?:Alta chance|Com essa entrada)(?:[^.]|\.(?=\d)){0,160}\.?)", re.IGNORECASE)
+# O Itaú não tem entrada mínima obrigatória; a da alta chance de aprovação faz esse papel no card.
+_ENTRADA_SUGERIDA = re.compile(r"a partir de (R\$\s*[\d.]+,\d{2}) de entrada", re.IGNORECASE)
 _RECUSA = re.compile(
     r"n[ãa]o foi poss[íi]vel|n[ãa]o aprov|recusad|negad|sem oferta",
     re.IGNORECASE,
@@ -30,11 +32,13 @@ def ler_condicoes(
     prazo = _ler_parcela(destaque or (linhas_parcela[0] if linhas_parcela else None), condicoes)
     veiculo = _VEICULO.search(condicoes)
     mensagem = _MENSAGEM.search(condicoes)
+    sugerida = _ENTRADA_SUGERIDA.search(condicoes)
 
     return ResultadoSimulacao(
         status="aprovado",
         mensagem=mensagem.group(1) if mensagem else None,
         veiculo=veiculo.group(1).strip() if veiculo else None,
+        entrada_minima=ler_reais(sugerida.group(1)) if sugerida else None,
         valor_financiado=ler_reais(valor_financiado) if valor_financiado else None,
         prazo_selecionado=prazo.prazo if prazo else None,
         parcelas=parcelas,
