@@ -17,8 +17,9 @@ ERRO_LOGIN = "#input-error, .alert-error, .kc-feedback-text"
 BOTAO_NOVA = "CRIAR UMA NOVA PROPOSTA"
 # Aviso "Sua senha expira em N dias" depois do login; adiar só fecha o aviso.
 BOTAO_TROCAR_DEPOIS = "TROCAR SENHA DEPOIS"
-# Aviso "Sua senha expira em N dias" depois do login; adiar só fecha o aviso.
-BOTAO_TROCAR_DEPOIS = "TROCAR SENHA DEPOIS"
+# Comunicado de campanha que o C6 abre por cima do painel; o X só fecha.
+COMUNICADO = "app-massive-communication-modal"
+FECHAR_COMUNICADO = "app-massive-communication-modal [mat-dialog-close]"
 
 CPF = "[formcontrolname=numeroDocumento]"
 CELULAR = "[formcontrolname=celular]"

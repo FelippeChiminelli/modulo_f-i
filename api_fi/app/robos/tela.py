@@ -19,11 +19,18 @@ def aviso_visivel(pagina: Page, seletores: tuple[str, ...]) -> str | None:
             for elemento in pagina.locator(seletor).all():
                 if elemento.is_visible():
                     texto = " ".join(elemento.inner_text(timeout=2_000).split())
-                    if texto:
+                    # Diálogo ainda vazio mostra só o nome do ícone ("close"), que esconderia o erro real.
+                    if " " in texto:
                         return texto[:TAMANHO_MAXIMO_AVISO]
         except ErroPlaywright:
             continue
     return None
+
+
+def fechar_sempre(pagina: Page, aviso: str, fechar: str) -> None:
+    """Propaganda ou dica de novidade que cobre a tela e trava os cliques: antes de cada ação,
+    se ela estiver visível, o Playwright clica no fechar."""
+    pagina.add_locator_handler(pagina.locator(aviso).first, lambda *_: pagina.locator(fechar).first.click())
 
 
 def ja_logado(pagina: Page, campo_login: Locator, area_logada: re.Pattern[str], espera_ms: int = 15_000) -> bool:

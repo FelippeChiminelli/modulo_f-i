@@ -16,7 +16,7 @@ from app.robos.c6.formulario import preencher_e_simular
 from app.robos.c6.leitura import ler_ofertas
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
-from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
+from app.robos.tela import aviso_visivel, fechar_sempre, ja_logado, salvar_captura
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ def simular(
 ) -> ResultadoSimulacao:
     sessao = sessoes.chave("c6", usuario, proxy_socks)
     with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_MS, viewport=VIEWPORT, sessao=sessao) as pagina:
+        fechar_sempre(pagina, s.COMUNICADO, s.FECHAR_COMUNICADO)
         try:
             _entrar(pagina, usuario, senha)
             return ler_ofertas(preencher_e_simular(pagina, pedido))

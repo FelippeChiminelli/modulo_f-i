@@ -39,6 +39,13 @@ def test_oferece_so_as_versoes_parecidas_com_o_estoque():
     assert erro.value.opcoes == ["SE 1.5 12V Flex 5p Aut.", "SE 1.5 12V Flex 5p Mec."]
 
 
+def test_versoes_repetidas_com_o_mesmo_nome_nao_pedem_escolha():
+    opcoes = ["Cargo 1.5 Turbo Diesel", "Cargo 1.5  Turbo Diesel"]
+
+    assert escolher(opcoes, "Cargo 1.5 Turbo Diesel", "versão") == "Cargo 1.5 Turbo Diesel"
+    assert escolher(opcoes, "EXPERT", "versão") == "Cargo 1.5 Turbo Diesel"
+
+
 def test_marca_ambigua_continua_sendo_erro():
     with pytest.raises(ErroRobo, match="mais de uma opção de marca"):
         escolher(["FORD", "FIAT"], "", "marca")

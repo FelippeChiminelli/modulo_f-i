@@ -28,7 +28,7 @@ def clicar_opcao(pagina: Page, controle: str, filtro: str | None, escolha: str) 
     """A lista pode recarregar entre a leitura e o clique; aí reabre e tenta de novo."""
     for tentativa in range(3):
         try:
-            pagina.get_by_role("option", name=escolha, exact=True).click(timeout=5_000)
+            pagina.get_by_role("option", name=escolha, exact=True).first.click(timeout=5_000)
             return
         except ErroPlaywright:
             if tentativa == 2:

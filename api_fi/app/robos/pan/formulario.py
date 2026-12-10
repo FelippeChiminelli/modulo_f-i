@@ -88,6 +88,13 @@ def _preencher_nascimento(pagina: Page, nascimento: str) -> None:
     digitar_texto(campo.first, digitos, "Data de nascimento", forcar_clique=True)
 
 
+def _sem_veiculo(mensagem: str) -> ErroRobo:
+    """Mensagem fixa: o aviso lido da tela nesse ponto traz o nome e o CPF do cliente."""
+    erro = ErroRobo(mensagem)
+    erro.mensagem_banco = mensagem
+    return erro
+
+
 def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     placa = pagina.locator(s.PLACA)
     placa.wait_for()
@@ -100,10 +107,13 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     if pedido.placa not in (placa.input_value() or "").upper():
         digitar_texto(placa, pedido.placa, "Placa", forcar_clique=True)
         placa.press("Enter")
+    sem_veiculo = pagina.get_by_text(s.SEM_VEICULO)
     try:
-        pagina.locator(s.VALOR).first.wait_for(state="visible", timeout=ESPERA_VEICULO_MS)
+        pagina.locator(s.VALOR).first.or_(sem_veiculo).first.wait_for(state="visible", timeout=ESPERA_VEICULO_MS)
     except TempoEsgotado as erro:
-        raise ErroRobo("O Pan não encontrou o veículo pela placa") from erro
+        raise _sem_veiculo("O Pan não encontrou o veículo pela placa.") from erro
+    if sem_veiculo.first.is_visible():
+        raise _sem_veiculo("O Pan não tem esta placa no cadastro dele. Confira a placa ou simule pelo preenchimento manual no portal.")
     _escolher_versao(pagina, pedido.versao)
     _digitar_reais(pagina.locator(s.VALOR).first, pedido.valor_veiculo, "Valor de venda")
     _digitar_reais(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0), "Valor de entrada")

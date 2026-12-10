@@ -33,5 +33,8 @@ BOTAO_CARTAO = "button[class*=card-edit-button]"
 VALOR_VENDA = "input[name=sellValue]"
 BOTAO_CONFIRMAR_BEM = "Adicionar Bem"
 ENTRADA = "input[name=monetaryDownPaymentValue]"
+# Tour de novidades (driver.js) que escurece a tela e cobre os botões; o × só fecha.
+DICA = ".driver-popover"
+FECHAR_DICA = ".driver-popover-close-btn"
 
 API_SIMULACAO = "/v1/funding/simulation"

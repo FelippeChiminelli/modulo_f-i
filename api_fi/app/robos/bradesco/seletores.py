@@ -13,7 +13,9 @@ SIMULACAO = "**/originacaolojista/simulation**"
 USUARIO = "[formcontrolname=username]"
 SENHA = "[formcontrolname=password]"
 BOTAO_ENTRAR = "Entrar"
-ERRO_LOGIN = "mat-error, .mat-mdc-snack-bar-container, mat-dialog-container, [role=alert]"
+ERRO_LOGIN = (
+    "app-alert-message[type=error], mat-error, .mat-mdc-snack-bar-container, mat-dialog-container, [role=alert]"
+)
 # O primeiro "Nova proposta" da página é um link escondido no menu lateral.
 BOTAO_NOVA = "text=Nova proposta >> visible=true"
 

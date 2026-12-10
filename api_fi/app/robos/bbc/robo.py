@@ -16,7 +16,7 @@ from app.robos.bbc.formulario import preencher_e_simular
 from app.robos.bbc.leitura import ler_simulacao
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
-from app.robos.tela import aviso_visivel, salvar_captura
+from app.robos.tela import aviso_visivel, fechar_sempre, salvar_captura
 
 ESPERA_MS = 30_000
 ESPERA_ABERTURA_MS = 90_000
@@ -40,6 +40,7 @@ def simular(
     with abrir_pagina(
         proxy_socks, visivel, canal, espera_ms=ESPERA_MS, viewport=VIEWPORT, bloquear_recursos=False
     ) as pagina:
+        fechar_sempre(pagina, s.DICA, s.FECHAR_DICA)
         try:
             _entrar(pagina, usuario, senha)
             return ler_simulacao(preencher_e_simular(pagina, pedido), pedido.entrada)
