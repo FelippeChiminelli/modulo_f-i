@@ -11,12 +11,13 @@ from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
-from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.pan import seletores as s
 from app.robos.pan.leitura import digitos_nascimento, digitos_telefone
 from app.robos.teclado import digitar_texto, limpar_campo, moeda_confere, pressionar_tecla
 from app.robos.valores import formatar_reais
 
+ESPERA_COMPARADOR_MS = 40_000
 ESPERA_VEICULO_MS = 15_000
 ESPERA_SIMULACAO_MS = 60_000
 ESPERA_PRAZOS_MS = 5_000
@@ -62,14 +63,15 @@ def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
     cpf = pagina.locator(s.CPF)
     digitar_texto(cpf, pedido.cpf, "CPF", forcar_clique=True)
     cpf.press("Enter")
+    # A consulta do CPF pelo túnel da loja passa de 20 s; lentidão do portal volta para a fila uma vez.
     try:
-        pagina.wait_for_url(s.URL_COMPARADOR, timeout=20_000)
+        pagina.wait_for_url(s.URL_COMPARADOR, timeout=ESPERA_COMPARADOR_MS)
     except TempoEsgotado as erro:
-        raise ErroRobo("O Pan não abriu o comparador depois do CPF") from erro
+        raise PortalIndisponivel("O Pan não abriu o comparador depois do CPF") from erro
     try:
-        pagina.get_by_text("Comparador de ofertas").wait_for(timeout=20_000)
+        pagina.get_by_text("Comparador de ofertas").wait_for(timeout=ESPERA_COMPARADOR_MS)
     except TempoEsgotado as erro:
-        raise ErroRobo("O Pan não mostrou o comparador de ofertas") from erro
+        raise PortalIndisponivel("O Pan não mostrou o comparador de ofertas") from erro
 
     if not pedido.telefone:
         raise ErroRobo("Informe o celular do cliente.")
