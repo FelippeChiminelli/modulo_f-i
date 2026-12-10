@@ -31,7 +31,12 @@ AVISOS_VEICULO = (
 VALOR = "[data-cy='vehicle-value']"
 ENTRADA = "[data-cy='entry-value']"
 BOTAO_SIMULAR = "[data-cy='create-simulation-button']"
-VALOR_FINANCIADO = "[data-cy='vehicle-value-description']"
+# Modais abertos só para leitura: o de retorno tem o botão "Alterar retorno", que nunca é acionado.
+MODAL = "[role=dialog], ids-modal, .cdk-overlay-container"
+MODAL_CET = "[data-cy='open-cet-modal']"
+TITULO_CET = "Custo Efetivo Total"
+MODAL_RETORNO = "[data-cy='open-return-modal']"
+TITULO_RETORNO = "Alterar o retorno"
 PARCELA = "p.ids-label"
 BOTAO_MAIS_PRAZOS = "Mostrar mais"
 TITULO_PRAZOS = "Prazos e parcelas"

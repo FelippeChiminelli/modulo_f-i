@@ -126,8 +126,24 @@ def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
 
     _expandir_prazos(pagina)
     texto = pagina.locator("body").inner_text()
-    financiado = pagina.locator(s.VALOR_FINANCIADO).first.inner_text()
-    return ler_condicoes(texto, _linhas_parcela(pagina), financiado)
+    linhas = _linhas_parcela(pagina)
+    texto_cet = _ler_modal(pagina, s.MODAL_CET, s.TITULO_CET)
+    texto_retorno = _ler_modal(pagina, s.MODAL_RETORNO, s.TITULO_RETORNO)
+    return ler_condicoes(texto, linhas, texto_cet, texto_retorno)
+
+
+def _ler_modal(pagina: Page, botao: str, titulo: str) -> str:
+    """Abre o modal só para ler e fecha com Escape; nunca aciona "Alterar retorno"."""
+    try:
+        pagina.locator(botao).first.click()
+        modal = pagina.locator(s.MODAL).filter(has_text=titulo).last
+        return modal.inner_text(timeout=5_000)
+    except ErroPlaywright:
+        log.warning("Itaú: modal %r não abriu; o resultado segue sem ele", titulo)
+        return ""
+    finally:
+        pagina.keyboard.press("Escape")
+        pagina.wait_for_timeout(500)
 
 
 def _expandir_prazos(pagina: Page) -> None:

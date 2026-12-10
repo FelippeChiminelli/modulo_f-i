@@ -21,16 +21,17 @@ def test_mensagem_com_valor_em_reais_nao_corta_no_milhar():
         "Alta chance de aprovação com essa entrada.",
         "Alta chance de aprovação a partir de R$ 11.000,00 de entrada.",
     )
-    resultado = ler_condicoes(texto, LINHAS, "R$ 60.000,00")
-    assert resultado.mensagem == "Alta chance de aprovação a partir de R$ 11.000,00 de entrada."
+    resultado = ler_condicoes(texto, LINHAS)
+    assert resultado.mensagem == "Alta chance de aprovação a partir de R$ 11.000,00 de entrada"
     assert resultado.entrada_minima == Decimal("11000.00")
 
 
 def test_le_condicoes_com_chance_de_aprovacao():
-    resultado = ler_condicoes(TEXTO, LINHAS, "R$ 60.000,00")
+    resultado = ler_condicoes(TEXTO, LINHAS)
 
     assert resultado.status == "aprovado"
-    assert resultado.mensagem == "Alta chance de aprovação com essa entrada."
+    assert resultado.mensagem == "Alta chance de aprovação com essa entrada"
+    assert resultado.retorno is None
     assert resultado.entrada_minima is None
     assert resultado.veiculo == "NISSAN KICKS SV NAC 1.6 16V CVT 4P"
     assert resultado.valor_financiado == Decimal("60000.00")
@@ -40,6 +41,60 @@ def test_le_condicoes_com_chance_de_aprovacao():
     assert [p.prazo for p in resultado.parcelas] == [60, 48, 12]
     assert resultado.parcelas[0].situacao == "avaliar"
     assert resultado.parcelas[0].valor == Decimal("2014.50")
+
+
+# Tela de 12/2026: entrada abaixo da mínima; o Itaú sobe a entrada sozinho e o campo do
+# vehicle-value-description que vem primeiro é o valor do veículo, não o financiado.
+TEXTO_MINIMA = (
+    "Valor do veículo R$ Referência de mercado: R$ 143.048,00 Valor de entrada R$ Simular financiamento "
+    "Condições de financiamento carteirada Margem de negociação de entrada R$ 0,00 "
+    "Valor de entrada R$ 66.450,00 | R$ 119.610,00 Não aprovamos abaixo de R$ 66.450,00 "
+    "Alta chance de aprovação a partir de R$ 66.450,00 Valor de entrada R$ Essa é a nossa sugestão de entrada. "
+    "Valor do veículo R$ 132.900,00 Valor à financiar R$ 66.450,00 Prazos e parcelas"
+)
+CET = (
+    "Custo Efetivo Total (CET) fechar Valor do veículo R$ 132.900,00 Valor da entrada R$ 66.450,00 "
+    "Valor financiado do veículo R$ 66.450,00 Seguro Proteção Financeira (SPF) Valor sem a taxa de juros "
+    "do financiamento R$ 4.488,28 IOF (Imposto sobre Operações Financeiras) R$ 2.395,64 Tarifa de cadastro "
+    "Clientes Itaú não pagam R$ 1.149,00 Tarifa de avaliação dos bens Apenas para veículos usados R$ 709,00 "
+    "Registro de contrato (Detran) Valor pode mudar conforme a alteração da UF. R$ 304,91 Total a financiar "
+    "Incluso taxas, tarifas e impostos R$ 75.496,83 Taxa de juros 2,41% ao mês 33,08% ao ano "
+    "Custo Efetivo Total (CET) 3,08% ao mês 44,66% ao ano Quantidade de parcelas 48× "
+    "Valor da parcela do financiamento R$ 2.523,76 Valor da parcela de proteção R$ 165,09"
+)
+RETORNO = (
+    "Alterar o retorno da loja fechar Plano de pagamento Normal seta_baixo Valor do retorno 4 seta_baixo "
+    "Retorno adicional 0 /> Retorno total aplicado + adicional 4 Alterar retorno"
+)
+
+
+def test_entrada_abaixo_da_minima_usa_o_financiado_e_a_entrada_do_banco():
+    resultado = ler_condicoes(TEXTO_MINIMA, ["48× R$ 2.688,85 2,41% ao mês melhor"], CET, RETORNO)
+
+    assert resultado.valor_financiado == Decimal("66450.00")
+    assert resultado.valor_veiculo == Decimal("132900.00")
+    assert resultado.entrada == Decimal("66450.00")
+    assert resultado.entrada_minima == Decimal("66450.00")
+    assert resultado.entrada_maxima == Decimal("119610.00")
+    assert resultado.mensagem == (
+        "Não aprovamos abaixo de R$ 66.450,00. Alta chance de aprovação a partir de R$ 66.450,00"
+    )
+    assert resultado.retorno == "R4"
+
+
+def test_modal_do_cet_traz_taxas_seguro_e_tarifas():
+    resultado = ler_condicoes(TEXTO_MINIMA, ["48× R$ 2.688,85 2,41% ao mês melhor"], CET)
+
+    assert (resultado.taxa_mensal, resultado.taxa_anual) == (Decimal("2.41"), Decimal("33.08"))
+    assert (resultado.cet_mensal, resultado.cet_anual) == (Decimal("3.08"), Decimal("44.66"))
+    assert [(s.parcela_mensal, s.total) for s in resultado.seguros] == [(Decimal("165.09"), Decimal("4488.28"))]
+    assert [t.valor for t in resultado.tarifas] == [
+        Decimal("2395.64"),
+        Decimal("1149.00"),
+        Decimal("709.00"),
+        Decimal("304.91"),
+    ]
+    assert resultado.retorno is None
 
 
 def test_recusa_quando_o_banco_nega():

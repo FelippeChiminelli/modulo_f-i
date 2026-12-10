@@ -1,7 +1,9 @@
 """Converte o texto das condições do Credline Itaú em ResultadoSimulacao."""
 
 import re
+from decimal import Decimal
 
+from app.robos.itau.custos import ler_cet, ler_retorno, reais_apos
 from app.robos.modelos import OpcaoParcela, ResultadoSimulacao
 from app.robos.valores import ler_percentual, ler_reais
 
@@ -11,10 +13,17 @@ _PARCELA = re.compile(
 )
 _VEICULO = re.compile(r"Veículo\s+(.+?)\s+Valor do veículo", re.IGNORECASE)
 _CONDICOES = "condições de financiamento"
-# Ponto entre dígitos é milhar ("R$ 11.000,00"), não fim da frase.
-_MENSAGEM = re.compile(r"((?:Alta chance|Com essa entrada)(?:[^.]|\.(?=\d)){0,160}\.?)", re.IGNORECASE)
-# O Itaú não tem entrada mínima obrigatória; a da alta chance de aprovação faz esse papel no card.
-_ENTRADA_SUGERIDA = re.compile(r"a partir de (R\$\s*[\d.]+,\d{2}) de entrada", re.IGNORECASE)
+_REAIS = r"R\$\s*[\d.]+,\d{2}"
+# Ponto entre dígitos é milhar ("R$ 11.000,00"), não fim da frase; o rótulo do campo seguinte encerra a frase.
+_MENSAGEM = re.compile(
+    r"((?:Não aprovamos abaixo de|Alta chance|Com essa entrada)(?:[^.]|\.(?=\d)){0,160}?)"
+    r"(?=\s*(?:Valor de entrada|Alta chance)|\.(?!\d)|$)",
+    re.IGNORECASE,
+)
+# Abaixo da mínima o Itaú sobe a entrada sozinho; sem mínima, a da alta chance de aprovação faz esse papel no card.
+_ENTRADA_MINIMA = re.compile(rf"Não aprovamos abaixo de ({_REAIS})", re.IGNORECASE)
+_ENTRADA_SUGERIDA = re.compile(rf"a partir de ({_REAIS})", re.IGNORECASE)
+_FAIXA_ENTRADA = re.compile(rf"Valor de entrada ({_REAIS})\s*\|\s*({_REAIS})", re.IGNORECASE)
 _RECUSA = re.compile(
     r"n[ãa]o foi poss[íi]vel|n[ãa]o aprov|recusad|negad|sem oferta",
     re.IGNORECASE,
@@ -24,26 +33,34 @@ _RECUSA = re.compile(
 def ler_condicoes(
     texto: str,
     linhas_parcela: list[str],
-    valor_financiado: str | None = None,
+    texto_cet: str = "",
+    texto_retorno: str = "",
 ) -> ResultadoSimulacao:
     condicoes = _trecho_condicoes(texto)
     parcelas = [parcela for linha in linhas_parcela if (parcela := _ler_parcela(linha, condicoes))]
     destaque = next((linha for linha in linhas_parcela if "melhor" in linha.casefold()), None)
     prazo = _ler_parcela(destaque or (linhas_parcela[0] if linhas_parcela else None), condicoes)
     veiculo = _VEICULO.search(condicoes)
-    mensagem = _MENSAGEM.search(condicoes)
-    sugerida = _ENTRADA_SUGERIDA.search(condicoes)
+    faixa = _FAIXA_ENTRADA.search(condicoes)
+    linha_taxa = destaque or (linhas_parcela[0] if linhas_parcela else None)
 
-    return ResultadoSimulacao(
-        status="aprovado",
-        mensagem=mensagem.group(1) if mensagem else None,
-        veiculo=veiculo.group(1).strip() if veiculo else None,
-        entrada_minima=ler_reais(sugerida.group(1)) if sugerida else None,
-        valor_financiado=ler_reais(valor_financiado) if valor_financiado else None,
-        prazo_selecionado=prazo.prazo if prazo else None,
-        parcelas=parcelas,
-        taxa_mensal=ler_percentual(destaque) if destaque else (ler_percentual(linhas_parcela[0]) if linhas_parcela else None),
-    )
+    lidos = {
+        "mensagem": ". ".join(frase.group(1).strip() for frase in _MENSAGEM.finditer(condicoes)) or None,
+        "veiculo": veiculo.group(1).strip() if veiculo else None,
+        "entrada_minima": _entrada_minima(condicoes),
+        "entrada_maxima": ler_reais(faixa.group(2)) if faixa else None,
+        "valor_financiado": reais_apos(condicoes, "Valor à financiar"),
+        "prazo_selecionado": prazo.prazo if prazo else None,
+        "taxa_mensal": ler_percentual(linha_taxa) if linha_taxa else None,
+        "retorno": ler_retorno(texto_retorno),
+    }
+    campos = {**ler_cet(texto_cet), **{campo: valor for campo, valor in lidos.items() if valor is not None}}
+    return ResultadoSimulacao(status="aprovado", parcelas=parcelas, **campos)
+
+
+def _entrada_minima(condicoes: str) -> Decimal | None:
+    achado = _ENTRADA_MINIMA.search(condicoes) or _ENTRADA_SUGERIDA.search(condicoes)
+    return ler_reais(achado.group(1)) if achado else None
 
 
 def _trecho_condicoes(texto: str) -> str:
