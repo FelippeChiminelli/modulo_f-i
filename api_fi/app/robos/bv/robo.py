@@ -51,7 +51,11 @@ def simular(
     canal="chrome" usa o Google Chrome instalado em vez do Chromium do Playwright.
     """
     sessao = sessoes.chave("bv", usuario, proxy_socks)
-    with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_PADRAO_MS, sessao=sessao) as pagina:
+    # A proteção anti-robô do BV recusa a simulação quando os scripts vêm do cache ou de outro IP.
+    with abrir_pagina(
+        proxy_socks, visivel, canal, espera_ms=ESPERA_PADRAO_MS,
+        bloquear_recursos=False, cache_estaticos=False, sessao=sessao,
+    ) as pagina:
         try:
             _entrar(pagina, usuario, senha)
             _preencher_cliente(pagina, pedido.cpf)
@@ -66,7 +70,8 @@ def simular(
                 raise
             raise falha from erro
         except ErroPlaywright as erro:
-            falha = PortalIndisponivel("O portal do BV não respondeu como esperado")
+            motivo = erro.message.splitlines()[0][:220]
+            falha = PortalIndisponivel(f"O portal do BV não respondeu como esperado. {motivo}")
             falha.mensagem_banco = aviso_visivel(pagina, s.AVISOS)
             salvar_captura(pagina, pasta_capturas, "bv")
             raise falha from erro

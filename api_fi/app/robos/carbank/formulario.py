@@ -34,9 +34,7 @@ def validar(pedido: PedidoSimulacao) -> None:
 
 def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
     """Devolve o JSON da simulação criada pelo "Calcular" (com a pré-análise do Aprova+)."""
-    pre_analise = pagina.locator(s.PRE_ANALISE)
-    if not pre_analise.is_checked():
-        pre_analise.click(force=True)
+    _ligar_pre_analise(pagina)
     _preencher_cliente(pagina, pedido)
     _buscar_placa(pagina, pedido.placa)
     digitar_texto(pagina.locator(s.QUILOMETRAGEM), str(pedido.quilometragem), "Quilometragem")
@@ -46,6 +44,13 @@ def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any
         digitar_moeda(pagina.locator(s.VALOR_ENTRADA), pedido.entrada, "Entrada")
     _conferir_erros(pagina)
     return _calcular(pagina)
+
+
+def _ligar_pre_analise(pagina: Page) -> None:
+    # Em algumas lojas o simulador mostra o #flagPreAnalise duas vezes.
+    for caixa in pagina.locator(s.PRE_ANALISE).all():
+        if not caixa.is_checked():
+            caixa.click(force=True)
 
 
 def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
