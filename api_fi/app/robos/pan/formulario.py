@@ -13,7 +13,8 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.pan import seletores as s
-from app.robos.pan.leitura import digitos_nascimento, digitos_telefone
+from app.robos.datas import digitos_nascimento
+from app.robos.pan.leitura import digitos_telefone
 from app.robos.teclado import digitar_texto, limpar_campo, moeda_confere, pressionar_tecla
 from app.robos.valores import formatar_reais
 

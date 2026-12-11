@@ -119,6 +119,7 @@ def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
     negociacao = entrada["negociacao"]
     valor_entrada = negociacao.get("entrada")
     ano = negociacao.get("ano_modelo")
+    km = "".join(c for c in str(negociacao.get("quilometragem") or "") if c.isdigit())
     return PedidoSimulacao(
         cpf="".join(c for c in str(negociacao["cpf"]) if c.isdigit()),
         placa=str(negociacao["placa"]).replace("-", "").strip().upper(),
@@ -133,6 +134,9 @@ def montar_pedido(entrada: dict[str, Any]) -> PedidoSimulacao:
         marca=negociacao.get("marca") or None,
         modelo=negociacao.get("modelo") or None,
         combustivel=negociacao.get("combustivel") or None,
+        nome=negociacao.get("nome") or None,
+        email=negociacao.get("email") or None,
+        quilometragem=int(km) if km else None,
     )
 
 

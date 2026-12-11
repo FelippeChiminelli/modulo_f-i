@@ -3,7 +3,8 @@ from decimal import Decimal
 import pytest
 
 from app.robos.modelos import ErroRobo
-from app.robos.santander.leitura import digitos_nascimento, ler_ofertas, nome_do_veiculo
+from app.robos.datas import digitos_nascimento
+from app.robos.santander.leitura import ler_ofertas, nome_do_veiculo
 from app.robos.valores import zeros_faltantes
 
 VEICULO = (

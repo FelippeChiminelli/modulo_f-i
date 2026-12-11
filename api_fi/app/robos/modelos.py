@@ -22,6 +22,10 @@ class PedidoSimulacao(BaseModel):
     marca: str | None = None
     modelo: str | None = None
     combustivel: str | None = None
+    # Pedidos só pelo Carbank.
+    nome: str | None = None
+    email: str | None = None
+    quilometragem: int | None = None
 
 
 class OpcaoParcela(BaseModel):

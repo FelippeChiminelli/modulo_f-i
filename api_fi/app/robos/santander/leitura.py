@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal
 
-from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
+from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
 from app.robos.valores import ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
@@ -17,17 +17,6 @@ _TARIFAS = (
     ("Tarifa de avaliação do bem", r"Tarifa de avalia[çc][ãa]o do bem\s+R\$\s*([\d.]+,\d{2})"),
     ("IOF", r"IOF\s+R\$\s*([\d.]+,\d{2})"),
 )
-
-
-def digitos_nascimento(valor: str) -> str:
-    """AAAA-MM-DD ou DD/MM/AAAA viram os 8 dígitos que a máscara do Santander espera."""
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor):
-        ano, mes, dia = valor.split("-")
-        return f"{dia}{mes}{ano}"
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) != 8:
-        raise ErroRobo("Data de nascimento inválida")
-    return digitos
 
 
 def nome_do_veiculo(texto: str) -> str | None:

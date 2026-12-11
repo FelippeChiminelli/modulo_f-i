@@ -3,7 +3,8 @@ from decimal import Decimal
 import pytest
 
 from app.robos.modelos import ErroRobo
-from app.robos.pan.leitura import digitos_nascimento, digitos_telefone, ler_ofertas, nome_do_veiculo
+from app.robos.datas import digitos_nascimento
+from app.robos.pan.leitura import digitos_telefone, ler_ofertas, nome_do_veiculo
 
 CARTAO = (
     "QIF2G38 #160552581 Prata KICKS KICKS - 4P - Completo - SV(Plus) NAC 1.6 16V CVT "

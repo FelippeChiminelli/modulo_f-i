@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.robos.bbc.leitura import ler_simulacao
-from app.robos.bbc.veiculo import indice_da_versao
+from app.robos.versoes import indice_da_versao
 from app.robos.modelos import ErroRobo
 
 

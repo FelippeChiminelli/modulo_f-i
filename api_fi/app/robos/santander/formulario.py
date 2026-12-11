@@ -11,7 +11,8 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.santander import seletores as s
-from app.robos.santander.leitura import digitos_nascimento, nome_do_veiculo
+from app.robos.datas import digitos_nascimento
+from app.robos.santander.leitura import nome_do_veiculo
 from app.robos.santander.veiculo import confirmar_veiculo
 from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais

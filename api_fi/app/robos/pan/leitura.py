@@ -15,17 +15,6 @@ _RECUSA = re.compile(r"reprovad|recusad|negad|n[ãa]o aprov|n[ãa]o conseguimos 
 _SITUACAO = {"aprovado": "aprovado", "avaliar": "avaliar", "reprovado": "desconhecida"}
 
 
-def digitos_nascimento(valor: str) -> str:
-    """AAAA-MM-DD ou DD/MM/AAAA viram os 8 dígitos da máscara de data."""
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor):
-        ano, mes, dia = valor.split("-")
-        return f"{dia}{mes}{ano}"
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) != 8:
-        raise ErroRobo("Data de nascimento inválida")
-    return digitos
-
-
 def digitos_telefone(valor: str) -> str:
     """Celular com DDD. Aceita o 55 na frente, como o CRM grava o telefone do lead."""
     digitos = re.sub(r"\D", "", valor or "")

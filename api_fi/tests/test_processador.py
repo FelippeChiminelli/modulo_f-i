@@ -79,6 +79,12 @@ def test_monta_pedido_repassa_data_de_nascimento():
     assert processador.montar_pedido(entrada).data_nascimento == "1997-02-11"
 
 
+def test_monta_pedido_repassa_campos_do_carbank():
+    extras = {"nome": "Cliente Teste", "email": "cliente@exemplo.com", "quilometragem": "30.000"}
+    pedido = processador.montar_pedido({"negociacao": {**SIMULACAO["entrada"]["negociacao"], **extras}})
+    assert (pedido.nome, pedido.email, pedido.quilometragem) == ("Cliente Teste", "cliente@exemplo.com", 30000)
+
+
 def test_repassa_nome_da_empresa_ao_robo(monkeypatch, chamadas):
     recebidos = {}
 

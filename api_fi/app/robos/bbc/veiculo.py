@@ -8,6 +8,7 @@ from playwright.sync_api import Page
 from app.robos.bbc import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.teclado import digitar_texto
+from app.robos.versoes import indice_da_versao
 
 ESPERA_PLACA_S = 40
 _VERSAO = re.compile(r"Ano do modelo:\s*(\d{4})\s*•\s*Versão:\s*(.+?)\s*Valor de mercado", re.IGNORECASE)
@@ -50,17 +51,3 @@ def _rotulo(texto: str) -> str:
     """'... Ano do modelo: 2019 • Versão: EcoSport SE 1.5 Valor de mercado ...' -> 'EcoSport SE 1.5 (2019)'."""
     achado = _VERSAO.search(texto)
     return f"{achado.group(2)} ({achado.group(1)})" if achado else texto
-
-
-def indice_da_versao(opcoes: list[str], versao: str | None) -> int | None:
-    """Uma opção só: ela. Várias: a que bate com a versão escolhida pelo vendedor."""
-    if len(set(opcoes)) == 1:
-        return 0
-    if not versao:
-        return None
-    procurada = " ".join(versao.split()).casefold()
-    for comparar in (lambda t: t.casefold() == procurada, lambda t: procurada in t.casefold()):
-        for indice, texto in enumerate(opcoes):
-            if comparar(texto):
-                return indice
-    return None
