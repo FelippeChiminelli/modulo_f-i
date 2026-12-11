@@ -45,6 +45,19 @@ def test_chamada_de_dados_nao_passa_pelo_cache():
     assert not estaticos.servir(RotaFalsa("https://portal/api/calcular", tipo="xhr"))
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.google.com/recaptcha/enterprise.js?render=abc",
+        "https://www.gstatic.com/recaptcha/releases/xyz/recaptcha__pt_br.js",
+    ],
+)
+def test_script_do_captcha_nao_passa_pelo_cache(url):
+    rota = RotaFalsa(url)
+    assert not estaticos.servir(rota)
+    assert rota.buscas == 0
+
+
 class ClienteDireto:
     def __init__(self, status: int = 200, falha: bool = False):
         self.status, self.falha, self.pedidos = status, falha, []

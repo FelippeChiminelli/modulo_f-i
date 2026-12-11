@@ -6,6 +6,7 @@ simulação, e com vários bancos juntos a página estoura o tempo. Por isso o a
 baixado pelo servidor e guardado por VALIDADE_SEGUNDOS; o túnel fica para o que identifica a loja.
 """
 
+import re
 import threading
 import time
 
@@ -20,6 +21,8 @@ MAXIMO_TOTAL = 300 * 1024 * 1024
 ESPERA_DIRETO_MS = 20_000
 # O corpo guardado já vem descomprimido; repassar estes cabeçalhos faria o navegador decodificar de novo.
 _CABECALHOS_DESCARTADOS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+# O captcha pontua o navegador pelo IP e pela sessão: vindo do servidor ou do cache, o login é barrado.
+_CAPTCHA = re.compile(r"google\.com/recaptcha|gstatic\.com/recaptcha|recaptcha\.net|hcaptcha\.com", re.IGNORECASE)
 
 _trava = threading.Lock()
 _arquivos: dict[str, tuple[float, int, dict[str, str], bytes]] = {}
@@ -32,7 +35,7 @@ def servir(rota: Route, direto: APIRequestContext | None = None) -> bool:
     Com `direto`, o arquivo vem pela internet do servidor, sem passar pelo túnel da loja;
     só o que o portal recusar por esse caminho desce pelo túnel."""
     pedido = rota.request
-    if pedido.resource_type not in TIPOS or pedido.method != "GET":
+    if pedido.resource_type not in TIPOS or pedido.method != "GET" or _CAPTCHA.search(pedido.url):
         return False
     guardado = _obter(pedido.url)
     if guardado:

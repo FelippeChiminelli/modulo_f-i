@@ -32,6 +32,7 @@ from app.robos.valores import digitos_centavos, formatar_reais
 ESPERA_PADRAO_MS = 30_000
 ESPERA_RESULTADO_MS = 90_000
 ESPERA_COOKIES_MS = 10_000
+ESPERA_PAINEL_MS = 15_000
 ATRASO_DIGITACAO_MS = 60
 _RESULTADO_REPROVADO = re.compile(r"reprovad|recusad|não aprovad|sem oferta", re.IGNORECASE)
 _AREA_LOGADA = re.compile(r"ng-ppar-base-dashboard|ng15-ppar-base-portal")
@@ -84,6 +85,7 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         raise PortalIndisponivel(f"Portal BV não abriu: {erro.message.splitlines()[0]}") from erro
 
     if ja_logado(pagina, pagina.get_by_role("textbox", name="Usuário"), _AREA_LOGADA):
+        _esperar_painel(pagina)
         return
     _aceitar_cookies(pagina)
     for nome, valor in (("Usuário", usuario), ("Senha", senha)):
@@ -95,6 +97,16 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         pagina.wait_for_url(s.URL_DASHBOARD)
     except TempoEsgotado as erro:
         raise ler_recusa_login(pagina.locator("body").inner_text()) from erro
+    _esperar_painel(pagina)
+
+
+def _esperar_painel(pagina: Page) -> None:
+    """Abrir a simulação antes de o painel terminar de carregar faz o BV mostrar
+    "Não foi possível mostrar as informações agora"."""
+    try:
+        pagina.wait_for_load_state("networkidle", timeout=ESPERA_PAINEL_MS)
+    except TempoEsgotado:
+        pass
 
 
 def _aceitar_cookies(pagina: Page) -> None:
@@ -109,7 +121,7 @@ def _preencher_cliente(pagina: Page, cpf: str) -> None:
     campo = pagina.locator(s.CPF)
     with pagina.expect_response(lambda r: s.API_PRE_SIMULACAO in r.url):
         _digitar_e_sair(campo, re.sub(r"\D", "", cpf))
-    _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise")
+    _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise", erro=PortalIndisponivel)
     _fechar_historico(pagina)
 
 
@@ -220,7 +232,9 @@ def _fechar_historico(pagina: Page) -> None:
         pagina.keyboard.press("Escape")
 
 
-def _esperar_habilitado(elemento: Locator, mensagem: str, atributo: str = "disabled") -> None:
+def _esperar_habilitado(
+    elemento: Locator, mensagem: str, atributo: str = "disabled", erro: type[ErroRobo] = ErroRobo
+) -> None:
     try:
         if atributo == "disabled":
             elemento.wait_for(state="visible")
@@ -230,5 +244,5 @@ def _esperar_habilitado(elemento: Locator, mensagem: str, atributo: str = "disab
             elemento.page.wait_for_function(
                 f"el => el.getAttribute('{atributo}') !== 'true'", arg=elemento.element_handle()
             )
-    except TempoEsgotado as erro:
-        raise ErroRobo(mensagem) from erro
+    except TempoEsgotado as tempo:
+        raise erro(mensagem) from tempo
