@@ -11,6 +11,7 @@ from app.robos.daycoval import robo as robo_daycoval
 from app.robos.itau import robo as robo_itau
 from app.robos.omni import robo as robo_omni
 from app.robos.pan import robo as robo_pan
+from app.robos.safra import robo as robo_safra
 from app.robos.santander import robo as robo_santander
 from app.robos.modelos import PedidoSimulacao, ResultadoSimulacao
 
@@ -41,4 +42,5 @@ ROBOS: dict[str, Robo] = {
     "378": robo_bbc.simular,
     "613": robo_omni.simular,
     "393": robo_carbank.simular,
+    "422": robo_safra.simular,
 }

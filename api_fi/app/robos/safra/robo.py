@@ -1,0 +1,98 @@
+"""Robô da Safra Financeira (portal Turbo).
+
+Login por usuário e senha, simulação PF de usado pela placa com a pré-análise do Farol Turbo e
+leitura de todos os prazos. Mantém tabela, retorno e seguro padrão da loja. Não clica no "AVANÇAR".
+"""
+
+import re
+from pathlib import Path
+
+from playwright.sync_api import Error as ErroPlaywright
+from playwright.sync_api import Page
+
+from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.navegador import abrir_pagina
+from app.robos.safra import seletores as s
+from app.robos.safra.formulario import preencher_e_simular, validar
+from app.robos.safra.leitura import ler_simulacao
+from app.robos.tela import aviso_visivel, salvar_captura
+
+ESPERA_MS = 30_000
+ESPERA_ABERTURA_MS = 60_000
+ESPERA_RESULTADO_MS = 30_000
+VIEWPORT = {"width": 1440, "height": 1100}
+_RECUSA_LOGIN = re.compile(r"senha|usu[aá]rio|inv[aá]lid|incorret|bloquead", re.IGNORECASE)
+
+
+def simular(
+    pedido: PedidoSimulacao,
+    usuario: str,
+    senha: str,
+    proxy_socks: str | None = None,
+    visivel: bool = False,
+    pasta_capturas: Path | None = None,
+    canal: str | None = None,
+) -> ResultadoSimulacao:
+    validar(pedido)
+    with abrir_pagina(
+        proxy_socks, visivel, canal, espera_ms=ESPERA_MS, viewport=VIEWPORT,
+        bloquear_recursos=False, cache_estaticos=False,
+    ) as pagina:
+        try:
+            _entrar(pagina, usuario, senha)
+            _abrir_simulador(pagina)
+            dados, veiculo = preencher_e_simular(pagina, pedido)
+            texto_tela = _texto_do_resultado(pagina)
+            return ler_simulacao(dados, veiculo, pedido.valor_veiculo, pedido.entrada, texto_tela)
+        except ErroRobo as erro:
+            erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, s.AVISOS)
+            salvar_captura(pagina, pasta_capturas, "safra")
+            raise
+        except ErroPlaywright as erro:
+            motivo = erro.message.splitlines()[0][:220]
+            falha = PortalIndisponivel(f"O portal do Safra não respondeu como esperado. {motivo}")
+            falha.mensagem_banco = aviso_visivel(pagina, s.AVISOS)
+            salvar_captura(pagina, pasta_capturas, "safra")
+            raise falha from erro
+
+
+def _entrar(pagina: Page, usuario: str, senha: str) -> None:
+    try:
+        pagina.goto(s.URL_HOME, wait_until="load", timeout=ESPERA_ABERTURA_MS)
+        pagina.locator(s.USUARIO).wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
+    except ErroPlaywright as erro:
+        raise PortalIndisponivel(f"Portal do Safra não abriu: {erro.message.splitlines()[0]}") from erro
+    # Digitação tecla a tecla: o antirrobô (Akamai) do portal recusa campos preenchidos de uma vez.
+    pagina.locator(s.USUARIO).press_sequentially(usuario.strip(), delay=60)
+    pagina.locator(s.SENHA).press_sequentially(senha, delay=60)
+    pagina.locator(s.BOTAO_ENTRAR).click()
+    try:
+        pagina.wait_for_url(s.URL_LOGADO, timeout=ESPERA_ABERTURA_MS)
+    except ErroPlaywright as erro:
+        aviso = aviso_visivel(pagina, s.AVISOS)
+        falha = (
+            CredencialInvalida("Usuário ou senha recusados pelo Safra")
+            if aviso and _RECUSA_LOGIN.search(aviso)
+            else PortalIndisponivel("O Safra não concluiu o login")
+        )
+        falha.mensagem_banco = aviso
+        raise falha from erro
+
+
+def _abrir_simulador(pagina: Page) -> None:
+    # Os menus existem em dobro (versão escondida para celular): só o visível aceita o clique.
+    pagina.locator(s.CARTAO_PESSOA_FISICA).locator("visible=true").first.click()
+    pagina.locator(s.BOTAO_FINANCIAMENTOS).locator("visible=true").first.click()
+    pagina.wait_for_url(s.URL_SIMULADOR, timeout=ESPERA_ABERTURA_MS)
+    pagina.locator(s.CPF).wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
+
+
+def _texto_do_resultado(pagina: Page) -> str:
+    """Página do resultado, só para ler o retorno (SFR); as parcelas já vieram no JSON."""
+    try:
+        pagina.wait_for_function(
+            "(marca) => document.body.innerText.includes(marca)", arg=s.MARCA_RESULTADO, timeout=ESPERA_RESULTADO_MS
+        )
+        return pagina.evaluate("document.body.innerText")
+    except ErroPlaywright:
+        return ""

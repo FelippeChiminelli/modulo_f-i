@@ -4,6 +4,9 @@ import re
 from decimal import Decimal
 from typing import Any
 
+from app.robos.json_portal import decimal_ou_none as _decimal
+from app.robos.json_portal import inteiro_ou_none as _inteiro
+from app.robos.json_portal import texto_ou_none as _texto
 from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import ler_reais
 
@@ -113,22 +116,3 @@ def _tabela(dados: dict[str, Any]) -> str | None:
 def _vencimento(texto: str) -> str | None:
     achado = _VENCIMENTO.search(" ".join(texto.split()))
     return achado.group(1) if achado else None
-
-
-def _decimal(valor: Any) -> Decimal | None:
-    if valor is None or isinstance(valor, bool):
-        return None
-    try:
-        return Decimal(str(valor))
-    except ArithmeticError:
-        return None
-
-
-def _inteiro(valor: Any) -> int | None:
-    numero = _decimal(valor)
-    return int(numero) if numero is not None else None
-
-
-def _texto(valor: Any) -> str | None:
-    texto = " ".join(str(valor).split()) if valor is not None else ""
-    return texto or None

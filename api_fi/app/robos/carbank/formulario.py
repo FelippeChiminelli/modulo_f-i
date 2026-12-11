@@ -7,6 +7,8 @@ from playwright.sync_api import Page
 
 from app.robos.carbank import seletores as s
 from app.robos.datas import digitos_nascimento
+from app.robos.json_portal import json_da_resposta as _json
+from app.robos.json_portal import mensagem_da_api as _mensagem_api
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.teclado import digitar_moeda, digitar_texto, limpar_campo
 from app.robos.valores import celular_nacional
@@ -114,19 +116,3 @@ def _calcular(pagina: Page) -> dict[str, Any]:
         falha.mensagem_banco = _mensagem_api(corpo)
         raise falha
     return corpo
-
-
-def _json(resposta) -> dict[str, Any]:
-    try:
-        corpo = resposta.json()
-    except Exception:
-        return {}
-    return corpo if isinstance(corpo, dict) else {}
-
-
-def _mensagem_api(corpo: dict[str, Any]) -> str | None:
-    for chave in ("Mensagem", "Message", "mensagem", "message", "error_description"):
-        valor = corpo.get(chave)
-        if isinstance(valor, str) and valor.strip():
-            return valor.strip()[:500]
-    return None

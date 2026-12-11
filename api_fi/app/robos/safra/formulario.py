@@ -1,0 +1,95 @@
+"""Preenchimento do simulador PF do Safra: cliente, veículo pela placa, valores e "SIMULAR"."""
+
+from typing import Any
+
+from playwright.sync_api import Page
+
+from app.robos.json_portal import json_da_resposta, mensagem_da_api
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
+from app.robos.safra import seletores as s
+from app.robos.safra.versao import escolher_versao
+from app.robos.teclado import digitar_moeda, digitar_texto
+from app.robos.valores import celular_nacional
+from app.robos.versoes import indice_da_versao
+
+ESPERA_CONSULTA_MS = 45_000
+ESPERA_SIMULACAO_MS = 120_000
+# Campos que o Safra passa a exigir quando o Serasa não completa o cadastro do cliente.
+_DADOS_COMPLEMENTARES = {
+    "isDataNascimentoRequired": "data de nascimento",
+    "isRendaRequired": "renda",
+    "isEnderecoManual": "endereço",
+    "isDadosComplementaresRequired": "dados complementares",
+    "isAvalistaRequired": "avalista",
+}
+
+
+def validar(pedido: PedidoSimulacao) -> None:
+    if len(celular_nacional(pedido.telefone or "")) != 11:
+        raise ErroRobo("O Safra exige o celular do cliente com DDD.")
+    if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
+        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+
+
+def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Devolve o JSON do Farol Turbo e o veículo escolhido (item de /Veiculo/ObterDadosVeiculo)."""
+    _preencher_cliente(pagina, pedido)
+    pagina.locator(s.USADO).click()
+    veiculo = _buscar_placa(pagina, pedido)
+    digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
+    if pedido.entrada:
+        digitar_moeda(pagina.locator(s.VALOR_ENTRADA), pedido.entrada, "Entrada")
+    return _simular(pagina), veiculo
+
+
+def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
+    with pagina.expect_response(lambda r: s.API_SERASA in r.url, timeout=ESPERA_CONSULTA_MS) as resposta:
+        digitar_texto(pagina.locator(s.CPF), pedido.cpf, "CPF")
+    cadastro = json_da_resposta(resposta.value)
+    if resposta.value.status >= 500:
+        raise PortalIndisponivel(f"O Safra falhou ao consultar o CPF (HTTP {resposta.value.status})")
+    if cadastro.get("isClienteMenor"):
+        raise ErroRobo("O Safra recusou o CPF: cliente menor de idade.")
+    faltando = [nome for chave, nome in _DADOS_COMPLEMENTARES.items() if cadastro.get(chave)]
+    if faltando:
+        raise ErroRobo(f"O Safra pediu {', '.join(faltando)} do cliente, que o robô ainda não preenche.")
+    digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
+
+
+def _buscar_placa(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
+    with pagina.expect_response(lambda r: s.API_VEICULO in r.url, timeout=ESPERA_CONSULTA_MS) as resposta:
+        digitar_texto(pagina.locator(s.PLACA), pedido.placa, "Placa")
+    try:
+        opcoes = resposta.value.json()
+    except Exception:
+        opcoes = None
+    if resposta.value.status >= 500:
+        raise PortalIndisponivel(f"O Safra falhou ao consultar a placa (HTTP {resposta.value.status})")
+    if not isinstance(opcoes, list) or not opcoes:
+        falha = ErroRobo("O Safra não encontrou o veículo pela placa.")
+        falha.mensagem_banco = mensagem_da_api(opcoes) if isinstance(opcoes, dict) else None
+        raise falha
+    if len(opcoes) == 1:
+        return opcoes[0]
+    textos = [" ".join(str(o.get("descricao") or "").split()) for o in opcoes]
+    alvo = indice_da_versao(textos, pedido.versao)
+    if alvo is None:
+        raise VersaoAmbigua(list(dict.fromkeys(t for t in textos if t)))
+    escolher_versao(pagina, textos[alvo])
+    return opcoes[alvo]
+
+
+def _simular(pagina: Page) -> dict[str, Any]:
+    def fim(resposta) -> bool:
+        return s.API_FAROL in resposta.url or (s.API_SALVAR in resposta.url and resposta.status >= 400)
+
+    with pagina.expect_response(fim, timeout=ESPERA_SIMULACAO_MS) as resposta:
+        pagina.get_by_role("button", name=s.BOTAO_SIMULAR).first.click()
+    corpo = json_da_resposta(resposta.value)
+    if resposta.value.status >= 500:
+        raise PortalIndisponivel(f"O Safra falhou ao simular (HTTP {resposta.value.status})")
+    if resposta.value.status >= 400:
+        falha = ErroRobo("O Safra recusou a simulação.")
+        falha.mensagem_banco = mensagem_da_api(corpo)
+        raise falha
+    return corpo

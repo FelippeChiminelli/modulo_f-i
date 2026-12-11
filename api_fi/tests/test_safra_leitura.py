@@ -1,0 +1,123 @@
+from decimal import Decimal
+
+import pytest
+
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
+from app.robos.safra.formulario import validar
+from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
+from app.robos.safra.versao import sem_espacos
+
+CONDICOES_60 = [
+    {"farol": 1, "entradaMinima": 0.0, "entradaMaxima": 53159.99},
+    {"farol": 3, "entradaMinima": 53160.0, "entradaMaxima": 86037.47},
+    {"farol": 4, "entradaMinima": 86037.48, "entradaMaxima": 127900.0},
+]
+CONDICOES_36 = [
+    {"farol": 3, "entradaMinima": 0.0, "entradaMaxima": 99983.78},
+    {"farol": 4, "entradaMinima": 99983.79, "entradaMaxima": 127900.0},
+]
+
+
+def _calculo(prazo: int, parcela: float) -> dict:
+    return {
+        "prazo": prazo,
+        "fluxo": [{"numero": 1, "dataVencimento": "2027-01-11T00:00:00", "valor": parcela}],
+        "segurosIndividualizados": [{"id": 52, "valor": 5166.4567386081}],
+        "taxaEfetiva": 2.049841,
+        "taxaNetAno": 27.5698335109487,
+        "taxaCetMes": 2.502145,
+        "taxaCetAno": 34.522658208695,
+        "valorFinanciado": 92266.25665,
+        "valorIof": 2191.720301,
+        "valorIofAdicional": 323.16961,
+        "valorRegistro": 304.91,
+        "valorTA": 400.0,
+        "valorTC": 980.0,
+    }
+
+
+FAROL = {
+    "condicoesFarol": [{"prazo": 36, "condicoes": CONDICOES_36}, {"prazo": 60, "condicoes": CONDICOES_60}],
+    "executarCalculoPricingResponse": [_calculo(60, 2705.871271), _calculo(36, 3665.0612)],
+    "segurosPrestamista": [{"idSeguro": 52, "descricao": "SAFRA SEGURADORA - (SAFRA 6- 5,60) VIDA + INV.PERM + DESEMP."}],
+    "simulacaoFinanciamento": {"detalhes": {"tabela": {"idTabela": 505175, "descricao": "LOJA ESP 05 00 0000"}}},
+}
+VEICULO = {"marca": "PEUGEOT", "modelo": "EXPERT", "descricao": "CARGO 1.5 HDI TB    4P BAS D", "anoModelo": 2024}
+TELA = "CONDIÇÕES DE FINANCIAMENTO\n60 PARCELAS DE:\nR$ 2.705,87\nSFR\nR3\nEMPRESA"
+
+
+def test_le_todos_os_prazos_com_o_maior_primeiro():
+    resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+    assert resultado.status == "aprovado"
+    assert [p.prazo for p in resultado.parcelas] == [60, 36]
+    assert resultado.prazo_selecionado == 60
+    assert resultado.parcelas[0].valor == Decimal("2705.87")
+    assert resultado.parcelas[1].valor == Decimal("3665.06")
+
+
+def test_farol_cinza_fica_sujeito_a_analise_com_entrada_sugerida():
+    resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+    assert {p.prazo: p.situacao for p in resultado.parcelas} == {60: "avaliar", 36: "aprovado"}
+    assert resultado.mensagem.startswith("Pré-analisado pelo Safra com menor chance")
+    assert "R$ 53.160,00 (60x)" in resultado.mensagem
+    assert resultado.mensagem.endswith("DESEMP.")
+
+
+def test_entrada_na_faixa_boa_aprova():
+    resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("60000"), TELA)
+    assert {p.situacao for p in resultado.parcelas} == {"aprovado"}
+    assert resultado.mensagem.startswith("Pré-analisado pelo Safra com boa chance")
+
+
+def test_le_taxas_tarifas_seguro_e_dados_da_tela():
+    resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+    assert resultado.valor_financiado == Decimal("82900")
+    assert resultado.taxa_mensal == Decimal("2.049841")
+    assert resultado.cet_anual == Decimal("34.522658208695")
+    assert {t.nome: t.valor for t in resultado.tarifas} == {
+        "Tarifa de cadastro": Decimal("980.00"),
+        "Tarifa de avaliação do bem": Decimal("400.00"),
+        "Registro de contrato": Decimal("304.91"),
+        "IOF": Decimal("2514.89"),
+    }
+    seguro = resultado.seguros[0]
+    assert seguro.nome.startswith("SAFRA SEGURADORA - (SAFRA 6- 5,60)")
+    assert seguro.total == Decimal("5166.46")
+    assert seguro.parcela_mensal == Decimal("151.52")
+    assert resultado.primeiro_vencimento == "11/01/2027"
+    assert resultado.tabela_comercial == "505175 - LOJA ESP 05 00 0000"
+    assert resultado.retorno == "R3"
+    assert resultado.veiculo == "PEUGEOT EXPERT CARGO 1.5 HDI TB 4P BAS D 2024"
+
+
+def test_sem_farol_a_situacao_fica_desconhecida():
+    dados = {**FAROL, "condicoesFarol": []}
+    resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), None, "")
+    assert {p.situacao for p in resultado.parcelas} == {"desconhecida"}
+    assert resultado.entrada == Decimal(0)
+    assert resultado.retorno is None
+
+
+def test_sem_calculo_e_falha_do_portal():
+    with pytest.raises(PortalIndisponivel):
+        ler_simulacao({**FAROL, "executarCalculoPricingResponse": []}, VEICULO, Decimal("132900"), None)
+
+
+@pytest.mark.parametrize(
+    ("entrada", "farol"), [("0", 1), ("53159.99", 1), ("53160", 3), ("90000", 4), ("200000", None)]
+)
+def test_farol_da_entrada(entrada, farol):
+    assert farol_da_entrada(CONDICOES_60, Decimal(entrada)) == farol
+
+
+def test_validar_exige_celular_e_entrada_menor():
+    base = {"cpf": "00000000000", "placa": "ABC1D23", "valor_veiculo": Decimal("50000")}
+    with pytest.raises(ErroRobo, match="celular"):
+        validar(PedidoSimulacao(**base))
+    with pytest.raises(ErroRobo, match="entrada"):
+        validar(PedidoSimulacao(**base, telefone="47999999999", entrada=Decimal("50000")))
+    validar(PedidoSimulacao(**base, telefone="(47) 99999-9999", entrada=Decimal("10000")))
+
+
+def test_versao_da_lista_e_da_api_comparam_sem_espacos():
+    assert sem_espacos(" CARGO 1.5 HDI TB4P BAS D  ") == sem_espacos("CARGO 1.5 HDI TB    4P BAS D")
