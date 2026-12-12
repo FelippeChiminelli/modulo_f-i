@@ -34,7 +34,7 @@ ESPERA_RESULTADO_MS = 90_000
 ESPERA_COOKIES_MS = 10_000
 ESPERA_PAINEL_MS = 15_000
 ATRASO_DIGITACAO_MS = 60
-_RESULTADO_REPROVADO = re.compile(r"reprovad|recusad|não aprovad|sem oferta", re.IGNORECASE)
+_RESULTADO_REPROVADO = re.compile(r"reprovad|recusad|não aprovad|não autorizad|sem oferta", re.IGNORECASE)
 _AREA_LOGADA = re.compile(r"ng-ppar-base-dashboard|ng15-ppar-base-portal")
 
 
@@ -183,7 +183,7 @@ def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
 
     texto = _texto_a_partir_de(pagina, s.TITULO_APROVADO)
     if not aprovado.is_visible():
-        return ler_resultado_reprovado(_texto_a_partir_de(pagina, "Veículo"))
+        return ler_resultado_reprovado(_texto_a_partir_de(pagina, reprovado.inner_text().strip() or "Veículo"))
     return ler_resultado_aprovado(texto, _ler_opcoes_parcela(pagina))
 
 

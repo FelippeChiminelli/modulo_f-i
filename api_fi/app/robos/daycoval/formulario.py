@@ -11,6 +11,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from app.robos.daycoval import seletores as s
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
 from app.robos.daycoval.listas import abrir, clicar_opcao, sem_spinner
+from app.robos.daycoval.parcelas import esperar_parcelas, ouvir_calculo
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
@@ -97,9 +98,10 @@ def _cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 def _condicoes(pagina: Page, pedido: PedidoSimulacao) -> None:
     pagina.locator(f"[formcontrolname='{s.PRODUTO}']").wait_for(timeout=15_000)
-    _produto(pagina)
-    _tabela(pagina)
-    pagina.locator(s.PARCELA).first.wait_for(timeout=ESPERA_MS)
+    with ouvir_calculo(pagina) as recusas:
+        _produto(pagina)
+        _tabela(pagina)
+        esperar_parcelas(pagina, recusas)
     antes = pagina.locator(s.PARCELA).first.inner_text().strip()
     mudou = _moeda(pagina, s.VALOR, pedido.valor_veiculo, "Valor do veículo")
     if pedido.entrada is not None:

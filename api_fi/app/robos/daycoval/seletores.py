@@ -37,6 +37,7 @@ ENTRADA = "VeiculoEntrada"
 VENCIMENTO = "VencimentoData"
 FINANCIADO = "VlrFinanciado"
 PARCELA = "p.parcela"
+API_PARCELAS = "/Api/Funcao/CalcularParcelasCompleta"
 BOTAO_RECALCULAR = "Recalcular parcela"
 
 # A categoria Leves usa o produto de leves. Utilitário fica de fora.

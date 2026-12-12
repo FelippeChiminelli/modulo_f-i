@@ -7,6 +7,15 @@ def test_limpa_rotulos_de_botoes_do_aviso():
     assert limpar_aviso("Erro ao consultar. Ir para a página inicial") == "Erro ao consultar."
 
 
+def test_limpa_botoes_da_recusa_do_bv():
+    texto = (
+        "Crédito não autorizado A simulação não atendeu aos nossos critérios de análise. "
+        "Ir para a página inicial Tentar com outro CPF"
+    )
+
+    assert limpar_aviso(texto) == "Crédito não autorizado A simulação não atendeu aos nossos critérios de análise."
+
+
 def test_remove_titulo_repetido():
     texto = "Cliente não elegível Cliente não elegível para simulação de crédito. Ir pra home"
 

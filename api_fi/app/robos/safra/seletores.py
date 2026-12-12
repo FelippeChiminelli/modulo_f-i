@@ -32,4 +32,6 @@ API_VEICULO = "/Veiculo/ObterDadosVeiculo"
 API_SALVAR = "/simulacao/SalvarSimulacaoFinanciamento"
 API_FAROL = "/simulacao/ProcessamentoFarolTurbo"
 
+SEM_TABELA = re.compile(r"n[aã]o contempla", re.IGNORECASE)
+
 AVISOS = ("[role=alert]", "[role=dialog]", ".toast", "[class*=modal]", "[class*=alert]", "[class*=erro]")

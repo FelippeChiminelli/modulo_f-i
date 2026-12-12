@@ -49,11 +49,21 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "safra")
             raise
         except ErroPlaywright as erro:
-            motivo = erro.message.splitlines()[0][:220]
-            falha = PortalIndisponivel(f"O portal do Safra não respondeu como esperado. {motivo}")
-            falha.mensagem_banco = aviso_visivel(pagina, s.AVISOS)
+            falha = _falha_do_portal(erro, aviso_visivel(pagina, s.AVISOS))
             salvar_captura(pagina, pasta_capturas, "safra")
             raise falha from erro
+
+
+def _falha_do_portal(erro: ErroPlaywright, aviso: str | None) -> ErroRobo:
+    """O aviso de tabelas que não contemplam o ano modelo trava a tela; é recusa do veículo, não queda."""
+    if aviso and s.SEM_TABELA.search(aviso):
+        falha = ErroRobo("O Safra não financia o ano modelo deste veículo.")
+        falha.mensagem_banco = "Nenhuma tabela do Safra contempla o ano modelo deste veículo."
+        return falha
+    motivo = erro.message.splitlines()[0][:220]
+    falha = PortalIndisponivel(f"O portal do Safra não respondeu como esperado. {motivo}")
+    falha.mensagem_banco = aviso
+    return falha
 
 
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:

@@ -1,10 +1,12 @@
 from decimal import Decimal
 
 import pytest
+from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra.formulario import validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
+from app.robos.safra.robo import _falha_do_portal
 from app.robos.safra.versao import sem_espacos
 
 CONDICOES_60 = [
@@ -121,3 +123,18 @@ def test_validar_exige_celular_e_entrada_menor():
 
 def test_versao_da_lista_e_da_api_comparam_sem_espacos():
     assert sem_espacos(" CARGO 1.5 HDI TB4P BAS D  ") == sem_espacos("CARGO 1.5 HDI TB    4P BAS D")
+
+
+def test_aviso_sem_tabela_vira_recusa_do_veiculo():
+    aviso = "TABELAS NÃO CONTEMPLAM VEÍCULO NENHUMA DAS TABELAS CONTEMPLA O ANO MODELO DO VEÍCULO DIGITADO"
+
+    falha = _falha_do_portal(ErroPlaywright("Locator.click: Timeout 30000ms exceeded."), aviso)
+
+    assert type(falha) is ErroRobo
+    assert falha.mensagem_banco == "Nenhuma tabela do Safra contempla o ano modelo deste veículo."
+
+
+def test_outro_aviso_continua_portal_indisponivel():
+    falha = _falha_do_portal(ErroPlaywright("Timeout"), "Erro inesperado")
+
+    assert isinstance(falha, PortalIndisponivel)

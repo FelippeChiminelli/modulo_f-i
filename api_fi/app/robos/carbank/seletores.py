@@ -33,6 +33,10 @@ API_EMAIL = "/api/v1/email/validacao"
 API_PLACA = "/api/v1/autorizador/veicular/"
 API_SIMULACAO = "/api/v1/simulacao"
 
+# O primeiro cartão é o Financiamento Convencional, o único que o robô lê.
+CARTAO_OFERTA = ".oferta-box"
+AVISO_CARTAO = ".alert-danger"
+
 BOTAO_PRAZOS = "+ prazos"
 MODAL = ".modal.show"
 FECHAR_MODAL = ".modal.show .close"

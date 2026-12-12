@@ -97,7 +97,7 @@ PEDIDO = PedidoSimulacao(
 
 @pytest.mark.parametrize(
     "mudanca",
-    [{"nome": None}, {"email": "sem-arroba"}, {"quilometragem": None}, {"telefone": "4733334444"}],
+    [{"nome": None}, {"nome": "Cliente"}, {"email": "sem-arroba"}, {"quilometragem": None}, {"telefone": "4733334444"}],
 )
 def test_validar_exige_campos_do_carbank(mudanca):
     with pytest.raises(ErroRobo):

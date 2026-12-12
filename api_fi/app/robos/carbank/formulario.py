@@ -1,9 +1,10 @@
 """Preenchimento do simulador do Carbank: cliente, placa, versão, valores e "Calcular"."""
 
 import re
+import time
 from typing import Any
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, Response
 
 from app.robos.carbank import seletores as s
 from app.robos.datas import digitos_nascimento
@@ -20,8 +21,8 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def validar(pedido: PedidoSimulacao) -> None:
-    if not pedido.nome:
-        raise ErroRobo("O Carbank exige o nome do cliente.")
+    if len((pedido.nome or "").split()) < 2:
+        raise ErroRobo("O Carbank exige o nome completo do cliente, com sobrenome. Corrija o nome no lead e simule de novo.")
     if not _EMAIL.match(pedido.email or ""):
         raise ErroRobo("O Carbank exige o e-mail do cliente.")
     if not pedido.data_nascimento:
@@ -49,10 +50,13 @@ def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any
 
 
 def _ligar_pre_analise(pagina: Page) -> None:
-    # Em algumas lojas o simulador mostra o #flagPreAnalise duas vezes.
-    for caixa in pagina.locator(s.PRE_ANALISE).all():
-        if not caixa.is_checked():
-            caixa.click(force=True)
+    # Em algumas lojas o simulador mostra o #flagPreAnalise duas vezes, e a cópia some após o 1º clique.
+    pendentes = pagina.locator(f"{s.PRE_ANALISE}:not(:checked)")
+    for _ in range(2):
+        if pendentes.count() == 0:
+            return
+        pendentes.first.click(force=True)
+        pagina.wait_for_timeout(300)
 
 
 def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -104,15 +108,39 @@ def _conferir_erros(pagina: Page) -> None:
 
 
 def _calcular(pagina: Page) -> dict[str, Any]:
-    with pagina.expect_response(
-        lambda r: s.API_SIMULACAO in r.url and r.request.method == "POST", timeout=ESPERA_CALCULO_MS
-    ) as resposta:
+    respostas: list[Response] = []
+
+    def _ao_responder(resposta: Response) -> None:
+        if s.API_SIMULACAO in resposta.url and resposta.request.method == "POST":
+            respostas.append(resposta)
+
+    pagina.on("response", _ao_responder)
+    try:
         pagina.get_by_role("button", name=s.BOTAO_CALCULAR, exact=True).click()
-    corpo = _json(resposta.value)
-    if resposta.value.status >= 500:
-        raise PortalIndisponivel(f"O Carbank falhou ao calcular (HTTP {resposta.value.status})")
-    if resposta.value.status >= 400:
+        resposta = _esperar_calculo(pagina, respostas)
+    finally:
+        pagina.remove_listener("response", _ao_responder)
+    corpo = _json(resposta)
+    if resposta.status >= 500:
+        raise PortalIndisponivel(f"O Carbank falhou ao calcular (HTTP {resposta.status})")
+    if resposta.status >= 400:
         falha = ErroRobo("O Carbank recusou a simulação.")
         falha.mensagem_banco = _mensagem_api(corpo)
         raise falha
     return corpo
+
+
+def _esperar_calculo(pagina: Page, respostas: list[Response]) -> Response:
+    """Sem oferta no Convencional (ex.: carro antigo), o Carbank só mostra o aviso no cartão
+    e não cria a simulação: esperar a resposta iria até o fim do prazo."""
+    recusa = pagina.locator(s.CARTAO_OFERTA).first.locator(s.AVISO_CARTAO)
+    limite = time.monotonic() + ESPERA_CALCULO_MS / 1000
+    while time.monotonic() < limite:
+        if respostas:
+            return respostas[0]
+        if recusa.is_visible():
+            falha = ErroRobo("O Carbank não tem oferta de Financiamento Convencional para este veículo.")
+            falha.mensagem_banco = " ".join(recusa.inner_text().split())
+            raise falha
+        pagina.wait_for_timeout(500)
+    raise PortalIndisponivel("O Carbank não respondeu ao Calcular.")

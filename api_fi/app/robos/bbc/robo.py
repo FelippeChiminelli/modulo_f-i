@@ -59,9 +59,13 @@ def simular(
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=ESPERA_ABERTURA_MS)
-        pagina.locator(s.USUARIO).wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
+        # A página de bloqueio da Cloudflare não tem o campo de usuário: sem isto, a espera vai até o fim.
+        pagina.locator(s.USUARIO).or_(pagina.get_by_text(s.BLOQUEIO)).first.wait_for(
+            state="visible", timeout=ESPERA_ABERTURA_MS
+        )
     except ErroPlaywright as erro:
         raise PortalIndisponivel(f"Portal do BBC não abriu: {erro.message.splitlines()[0]}") from erro
+    _conferir_bloqueio(pagina)
     for seletor, texto in ((s.USUARIO, usuario.strip()), (s.SENHA, senha)):
         campo = pagina.locator(seletor)
         campo.click()
@@ -78,12 +82,15 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     raise PortalIndisponivel("O BBC não abriu o painel depois do login.")
 
 
-def _recusa_login(pagina: Page) -> None:
-    texto = pagina.locator("body").inner_text()
-    if s.BLOQUEIO.search(texto):
+def _conferir_bloqueio(pagina: Page) -> None:
+    if s.BLOQUEIO.search(pagina.locator("body").inner_text()):
         falha = PortalIndisponivel("A proteção do site do BBC (Cloudflare) bloqueou o acesso deste computador.")
         falha.mensagem_banco = "Acesso bloqueado pela proteção do site do BBC. Tente novamente mais tarde."
         raise falha
+
+
+def _recusa_login(pagina: Page) -> None:
+    _conferir_bloqueio(pagina)
     aviso = aviso_visivel(pagina, (s.ERRO_LOGIN,))
     if aviso and _SENHA_RECUSADA.search(aviso):
         falha = CredencialInvalida("Usuário ou senha recusados pelo BBC")
