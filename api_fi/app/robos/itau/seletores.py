@@ -8,6 +8,8 @@ FRAME_LOGIN = "iframe"
 USUARIO = "#username"
 SENHA = "#password"
 BOTAO_ENTRAR = "#kc-login"
+CODIGO_USO_UNICO = "#otp"
+ERRO_LOGIN = "#input-error, .kc-feedback-text"
 
 BOTAO_SIMULADOR = "Novo Simulador PF"
 CPF = "[data-cy='client-document']"

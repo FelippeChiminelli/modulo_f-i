@@ -1,9 +1,13 @@
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.robos.valores import anual_composta
+
+# Recebe o aviso para o vendedor (ex.: código recusado) e devolve o código digitado, ou None se não veio.
+PedirCodigo = Callable[[str | None], str | None]
 
 
 class PedidoSimulacao(BaseModel):

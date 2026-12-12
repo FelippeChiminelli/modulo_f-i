@@ -20,6 +20,7 @@ from app.robos.modelos import (
 from app.robos.valores import interpretar_valor_digitado
 from app.simulacoes import repositorio
 from app.simulacoes.bancos import ROBOS
+from app.simulacoes.codigo import pedido_de_codigo
 from app.simulacoes.mensagens import limpar_aviso, mensagem_do_erro
 from app.simulacoes.tunel import proxy_do_vendedor
 
@@ -68,7 +69,7 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
             return
 
     try:
-        resultado = _chamar_robo(robo, pedido, credencial, proxy, config)
+        resultado = _chamar_robo(robo, pedido, credencial, proxy, config, simulacao_id)
     except VersaoAmbigua as erro:
         repositorio.marcar_credencial(profile_id, banco, "valida")
         repositorio.finalizar_simulacao(
@@ -156,13 +157,16 @@ def _completar_veiculo(pedido: PedidoSimulacao, empresa_id: str | None) -> Pedid
     )
 
 
-def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker):
+def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker, simulacao_id: str):
     extras = credencial.get("campos_extras") or {}
     if not isinstance(extras, dict):
         extras = {}
+    parametros = signature(robo).parameters
     kwargs = {}
-    if "campos_extras" in signature(robo).parameters:
+    if "campos_extras" in parametros:
         kwargs["campos_extras"] = {chave: str(valor) for chave, valor in extras.items() if valor}
+    if "pedir_codigo" in parametros:
+        kwargs["pedir_codigo"] = pedido_de_codigo(simulacao_id)
     return robo(
         pedido,
         credencial["usuario"],

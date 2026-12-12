@@ -100,8 +100,41 @@ def devolver_para_fila(simulacao_id: str) -> None:
     )
 
 
+def aguardar_codigo(simulacao_id: str, aviso: str | None) -> bool:
+    """Pede ao vendedor o código do banco. O relógio zera para a espera não contar como travamento."""
+    resultado = (
+        get_supabase()
+        .table("fi_simulacoes")
+        .update({"status": "aguardando_codigo", "resultado": {"aviso_codigo": aviso}, "iniciado_em": _agora()})
+        .eq("id", simulacao_id)
+        .in_("status", ["processando", "aguardando_codigo"])
+        .execute()
+    )
+    return bool(resultado.data)
+
+
+def consumir_codigo(simulacao_id: str) -> str | None:
+    resultado = get_supabase().rpc("fi_consumir_codigo", {"p_simulacao_id": simulacao_id}).execute()
+    codigo = resultado.data
+    return codigo.strip() if isinstance(codigo, str) and codigo.strip() else None
+
+
+def retomar_processamento(simulacao_id: str) -> bool:
+    """Volta para processando depois da espera; falso se o vendedor cancelou nesse meio-tempo."""
+    resultado = (
+        get_supabase()
+        .table("fi_simulacoes")
+        .update({"status": "processando", "resultado": None, "iniciado_em": _agora()})
+        .eq("id", simulacao_id)
+        .eq("status", "aguardando_codigo")
+        .execute()
+    )
+    return bool(resultado.data)
+
+
 def expirar_travadas(limite_segundos: int) -> int:
-    """Encerra simulações cujo navegador passou do limite e não devolveu resultado."""
+    """Encerra simulações cujo navegador passou do limite e não devolveu resultado.
+    Inclui a espera do código: se o worker cair nela, a simulação não fica parada para sempre."""
     limite = (datetime.now(timezone.utc) - timedelta(seconds=limite_segundos)).isoformat()
     resultado = (
         get_supabase()
@@ -114,7 +147,7 @@ def expirar_travadas(limite_segundos: int) -> int:
                 "concluido_em": _agora(),
             }
         )
-        .eq("status", "processando")
+        .in_("status", ["processando", "aguardando_codigo"])
         .lt("iniciado_em", limite)
         .execute()
     )

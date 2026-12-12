@@ -15,16 +15,15 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos import sessoes
 from app.robos.itau import seletores as s
 from app.robos.itau.leitura import ler_condicoes, ler_recusa
+from app.robos.itau.login import AVISOS_LOGIN, ESPERA_LOGIN_MS, entrar
 from app.robos.itau.veiculo import diagnostico_da_tela, preencher_veiculo
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import ErroRobo, PedirCodigo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
 
 log = logging.getLogger(__name__)
 
-ESPERA_LOGIN_MS = 30_000
 ESPERA_RESULTADO_MS = 45_000
-AVISOS_LOGIN = ("#input-error", ".kc-feedback-text", "[role='alert']")
 
 
 def simular(
@@ -35,11 +34,14 @@ def simular(
     visivel: bool = False,
     pasta_capturas: Path | None = None,
     canal: str | None = None,
+    pedir_codigo: PedirCodigo | None = None,
 ) -> ResultadoSimulacao:
+    """pedir_codigo atende as contas com código de uso único; com a sessão guardada, o próximo
+    login do mesmo vendedor em até 15 minutos não pede o código de novo."""
     sessao = sessoes.chave("itau", usuario, proxy_socks)
     with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, sessao=sessao) as pagina:
         try:
-            _entrar(pagina, usuario, senha)
+            entrar(pagina, usuario, senha, pedir_codigo)
             _abrir_simulador(pagina)
             _preencher_cpf(pagina, pedido.cpf)
             _continuar(pagina)
@@ -54,29 +56,6 @@ def simular(
             falha.mensagem_banco = aviso_visivel(pagina, AVISOS_LOGIN)
             salvar_captura(pagina, pasta_capturas, "itau")
             raise falha from erro
-
-
-def _entrar(pagina: Page, usuario: str, senha: str) -> None:
-    try:
-        pagina.goto(s.URL_ENTRADA)
-    except ErroPlaywright as erro:
-        raise PortalIndisponivel(f"Portal Itaú não abriu: {erro.message.splitlines()[0]}") from erro
-
-    if _ja_entrou(pagina):
-        return
-
-    quadro = pagina.frame_locator(s.FRAME_LOGIN)
-    quadro.locator(s.USUARIO).fill(usuario)
-    quadro.locator(s.SENHA).fill(senha)
-    quadro.locator(s.BOTAO_ENTRAR).click()
-    if _esperar_simulador(pagina):
-        return
-    try:
-        pagina.goto(s.URL_INICIO)
-    except ErroPlaywright as erro:
-        raise _recusa_login(pagina) from erro
-    if not _esperar_simulador(pagina, espera_ms=15_000):
-        raise _recusa_login(pagina)
 
 
 def _abrir_simulador(pagina: Page) -> None:
@@ -179,36 +158,3 @@ def _linhas_parcela(pagina: Page) -> list[str]:
             return '';
         }).filter(Boolean)"""
     )
-
-
-def _ja_entrou(pagina: Page) -> bool:
-    return _esperar_simulador(pagina, espera_ms=4_000)
-
-
-def _esperar_simulador(pagina: Page, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
-    try:
-        pagina.get_by_role("button", name=s.BOTAO_SIMULADOR).wait_for(timeout=espera_ms)
-        return True
-    except TempoEsgotado:
-        return False
-
-
-def _recusa_login(pagina: Page) -> Exception:
-    aviso = aviso_visivel(pagina, AVISOS_LOGIN) or ""
-    texto = f"{aviso} {_texto_do_login(pagina)}".casefold()
-    if any(trecho in texto for trecho in ("inválid", "invalida", "invalid", "incorret")):
-        erro = CredencialInvalida(aviso or "E-mail ou senha recusados pelo Itaú")
-        erro.mensagem_banco = aviso or None
-        return erro
-    if "captcha" in texto or "validar o acesso" in texto:
-        return PortalIndisponivel(aviso or "O Itaú pediu uma verificação de acesso no login")
-    return PortalIndisponivel("Login no Itaú não respondeu")
-
-
-def _texto_do_login(pagina: Page) -> str:
-    try:
-        texto = pagina.frame_locator(s.FRAME_LOGIN).locator("body").inner_text(timeout=2_000)
-    except ErroPlaywright:
-        texto = ""
-    limpo = " ".join(texto.split())
-    return limpo[:300]
