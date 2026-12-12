@@ -52,7 +52,8 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "itau")
             raise
         except ErroPlaywright as erro:
-            falha = PortalIndisponivel("O portal do Itaú não respondeu como esperado")
+            motivo = erro.message.splitlines()[0][:220]
+            falha = PortalIndisponivel(f"O portal do Itaú não respondeu como esperado. {motivo}")
             falha.mensagem_banco = aviso_visivel(pagina, AVISOS_LOGIN)
             salvar_captura(pagina, pasta_capturas, "itau")
             raise falha from erro

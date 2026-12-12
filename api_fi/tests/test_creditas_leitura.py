@@ -54,6 +54,20 @@ def test_le_parcelas_taxas_e_veiculo():
         "Seguro prestamista",
     ]
     assert resultado.tarifas[0].valor == Decimal("1599.00")
+    assert resultado.mensagem is None
+
+
+def test_avisa_quando_simulou_com_a_entrada_minima():
+    resultado = ler_ofertas(TELA + "Entrada pedida: R$ 7.000,00")
+
+    assert resultado.entrada == Decimal("40000.00")
+    assert resultado.mensagem == (
+        "A entrada de R$ 7.000,00 está abaixo do mínimo da Creditas; a simulação usou R$ 40.000,00."
+    )
+
+
+def test_sem_aviso_quando_a_entrada_pedida_foi_usada():
+    assert ler_ofertas(TELA + "Entrada pedida: R$ 40.000,00").mensagem is None
 
 
 def test_recusa_sem_parcela():

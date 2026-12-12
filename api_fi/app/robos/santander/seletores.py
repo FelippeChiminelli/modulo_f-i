@@ -1,5 +1,7 @@
 """Telas do Portal Auto do Santander (Pioneer)."""
 
+import re
+
 URL_LOGIN = "https://brpioneer.accenture.com/originacao-auto/login"
 URL_LOJA = "**/select-store"
 URL_INICIO = "**/showcase"
@@ -16,6 +18,7 @@ ESTADO_VEICULO = "[formcontrolname='vehicleZeroKm']"
 MODELO = "mat-select:not([formcontrolname])"
 VARIOS_MODELOS = "Encontramos mais de um modelo"
 ENTRADA = "[formcontrolname='entryValue']"
+ACIMA_DA_FIPE = re.compile(r"acima da FIPE", re.IGNORECASE)
 
 BOTAO_ENTRAR = "Entrar"
 BOTAO_CONTINUAR = "Continuar"

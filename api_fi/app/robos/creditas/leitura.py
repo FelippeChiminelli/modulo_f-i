@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 
 from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
-from app.robos.valores import ler_percentual, ler_reais
+from app.robos.valores import formatar_reais, ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _RECUSA = re.compile(r"fora da pol[íi]tica|reprovad|negad|sem oferta|n[ãa]o alcan[çc]ou os requisitos", re.IGNORECASE)
@@ -27,13 +27,15 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
         raise PortalIndisponivel("A Creditas não mostrou as parcelas")
     prazo = _prazo(plano) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
+    entrada = _reais(plano, "Entrada:")
 
     return ResultadoSimulacao(
         status="aprovado",
+        mensagem=_aviso_entrada(_reais(plano, "Entrada pedida:"), entrada),
         veiculo=_veiculo(plano),
         valor_veiculo=_reais(plano, "Valor de venda"),
-        entrada=_reais(plano, "Entrada:"),
-        entrada_minima=_minimo(plano),
+        entrada=entrada,
+        entrada_minima=minimo_da_entrada(plano),
         valor_liberado=_reais(plano, "Valor solicitado"),
         valor_financiado=_reais(plano, "Valor total do financiamento"),
         prazo_selecionado=prazo,
@@ -61,6 +63,12 @@ def _prazo(texto: str) -> int | None:
     return int(achado.group(1)) if achado else None
 
 
+def _aviso_entrada(pedida: Decimal | None, usada: Decimal | None) -> str | None:
+    if pedida is None or usada is None or pedida == usada:
+        return None
+    return f"A entrada de {formatar_reais(pedida)} está abaixo do mínimo da Creditas; a simulação usou {formatar_reais(usada)}."
+
+
 def _veiculo(texto: str) -> str | None:
     achado = re.search(r"Veículo:\s*(.+?)\s+Entrada:", texto)
     return achado.group(1).strip() if achado else None
@@ -81,7 +89,7 @@ def _percentual(texto: str, rotulo: str) -> Decimal | None:
     return ler_percentual(achado.group(0)) if achado else None
 
 
-def _minimo(texto: str) -> Decimal | None:
+def minimo_da_entrada(texto: str) -> Decimal | None:
     achado = re.search(r"Valor mínimo de R\$\s*([\d.]+(?:,\d{2})?)", texto, re.IGNORECASE)
     if not achado:
         return None

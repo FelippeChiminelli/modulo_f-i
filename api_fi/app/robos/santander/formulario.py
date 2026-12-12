@@ -50,6 +50,11 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     try:
         expect(botao).to_be_enabled(timeout=10_000)
     except AssertionError as erro:
+        acima = pagina.get_by_text(s.ACIMA_DA_FIPE)
+        if acima.count() and acima.first.is_visible():
+            falha = ErroRobo("O valor do veículo passou do limite da FIPE aceito pelo Santander.")
+            falha.mensagem_banco = acima.first.inner_text().strip()
+            raise falha from erro
         raise PortalIndisponivel("O Santander não liberou o avanço dos dados do veículo") from erro
     botao.click()
     _confirmar_licenciamento(pagina)

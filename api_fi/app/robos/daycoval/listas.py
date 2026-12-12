@@ -5,6 +5,8 @@ from playwright.sync_api import Page
 
 from app.robos.modelos import PortalIndisponivel
 
+_SEM_ITENS = "Nenhum item encontrado"
+
 
 def abrir(pagina: Page, controle: str, filtro: str | None) -> list[str]:
     # O clique que abre a lista está no input. No componente de fora ele não dispara.
@@ -62,6 +64,7 @@ def _textos_da_lista(pagina: Page, lista) -> list[str]:
 
 
 def _esperar_lista(pagina: Page, campo, lista) -> None:
+    """Volta sem opções quando o catálogo do banco não tem nenhuma; quem chama trata a lista vazia."""
     ultimo: ErroPlaywright | None = None
     for _ in range(2):
         sem_spinner(pagina)
@@ -71,8 +74,18 @@ def _esperar_lista(pagina: Page, campo, lista) -> None:
             lista.get_by_role("option").first.wait_for(timeout=8_000)
             return
         except ErroPlaywright as erro:
+            if _lista_vazia(pagina):
+                return
             ultimo = erro
     raise PortalIndisponivel("O Daycoval não abriu a lista.") from ultimo
+
+
+def _lista_vazia(pagina: Page) -> bool:
+    vazia = pagina.locator(".cdk-overlay-container").get_by_text(_SEM_ITENS)
+    try:
+        return vazia.count() > 0 and vazia.first.is_visible()
+    except ErroPlaywright:
+        return False
 
 
 def _filtrar(pagina: Page, filtro: str) -> None:

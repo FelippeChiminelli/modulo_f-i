@@ -24,7 +24,7 @@ def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
     # O catálogo do Daycoval repete versões com o mesmo nome; para o vendedor elas são uma só.
     limpas = list(dict.fromkeys(" ".join(opcao.split()) for opcao in opcoes if opcao.strip()))
     if not limpas:
-        raise ErroRobo(f"O Daycoval não listou {nome}.")
+        raise ErroRobo(f"O catálogo do Daycoval não tem {nome} para este veículo.")
     if len(limpas) == 1:
         return limpas[0]
 

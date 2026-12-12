@@ -8,6 +8,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.creditas import seletores as s
+from app.robos.creditas.leitura import minimo_da_entrada
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import pressionar_tecla, digitar_texto
 from app.robos.valores import formatar_reais, ler_reais
@@ -65,8 +66,13 @@ def _condicoes(pagina: Page, pedido: PedidoSimulacao, modelo: str) -> str:
     antes = _esperar_rotulo(pagina)
     if pedido.entrada is not None and _valor_reais(entrada.input_value()) != pedido.entrada.quantize(Decimal("1")):
         _digitar_reais(entrada, pedido.entrada, "Entrada", apagar=True)
-        _esperar_recalculo(pagina, antes)
-    return _texto_da_tela(pagina, modelo)
+        minimo = _esperar_recalculo(pagina, antes, pedido.entrada)
+        if minimo is not None:
+            # Abaixo do mínimo a Creditas não recalcula; simula com o mínimo e avisa o vendedor.
+            _digitar_reais(entrada, minimo, "Entrada", apagar=True)
+            _esperar_rotulo(pagina)
+    texto = _texto_da_tela(pagina, modelo)
+    return f"{texto}\nEntrada pedida: {formatar_reais(pedido.entrada)}" if pedido.entrada is not None else texto
 
 
 def _continuar(pagina: Page, url: str, falha: str) -> None:
@@ -141,26 +147,30 @@ def _esperar_rotulo(pagina: Page) -> str:
     raise PortalIndisponivel("A Creditas demorou para mostrar as parcelas")
 
 
-def _esperar_recalculo(pagina: Page, anterior: str) -> None:
+def _esperar_recalculo(pagina: Page, anterior: str, pedida: Decimal) -> Decimal | None:
+    """None quando as parcelas mudaram; o mínimo da Creditas quando a entrada ficou abaixo dele."""
     limite = time.monotonic() + 15
     while time.monotonic() < limite:
-        if _entrada_invalida(pagina):
+        corpo = _corpo(pagina)
+        if "entrada deve ser" in corpo.casefold():
             raise ErroRobo("A entrada deve ser menor que o valor de venda.")
+        minimo = minimo_da_entrada(" ".join(corpo.split()))
+        if minimo is not None and pedida < minimo:
+            return minimo
         agora = _rotulo_48(pagina)
         if agora != anterior and _PARCELA.search(agora):
             pagina.wait_for_timeout(1_200)
             if _rotulo_48(pagina) == agora:
-                return
+                return None
         pagina.wait_for_timeout(400)
     raise PortalIndisponivel("A Creditas não recalculou a entrada")
 
 
-def _entrada_invalida(pagina: Page) -> bool:
+def _corpo(pagina: Page) -> str:
     try:
-        texto = pagina.locator("body").inner_text(timeout=1_000)
+        return pagina.locator("body").inner_text(timeout=1_000)
     except ErroPlaywright:
-        return False
-    return "entrada deve ser" in texto.casefold()
+        return ""
 
 
 def _rotulo_48(pagina: Page) -> str:
