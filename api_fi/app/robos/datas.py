@@ -1,5 +1,6 @@
 import re
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo
 
 
@@ -10,5 +11,5 @@ def digitos_nascimento(valor: str) -> str:
         return f"{dia}{mes}{ano}"
     digitos = re.sub(r"\D", "", valor)
     if len(digitos) != 8:
-        raise ErroRobo("Data de nascimento inválida")
+        raise ErroRobo(o.NASCIMENTO_INVALIDO)
     return digitos

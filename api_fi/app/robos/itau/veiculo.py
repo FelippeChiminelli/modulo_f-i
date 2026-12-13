@@ -11,6 +11,7 @@ from decimal import Decimal
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Locator, Page, expect
 
+from app.robos import orientacao as o
 from app.robos.itau import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, VersaoAmbigua
 from app.robos.tela import aviso_visivel
@@ -19,6 +20,8 @@ from app.robos.teclado import digitar_moeda, digitar_texto
 log = logging.getLogger(__name__)
 
 ESPERA_VERSAO_MS = 15_000
+# O Itaú trata R$ 0,00 como campo vazio e não libera o Simular; abaixo da mínima ele sobe a entrada sozinho.
+ENTRADA_SEM_VALOR = Decimal("1.00")
 
 
 def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -31,7 +34,7 @@ def preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     buscar.click()
     _escolher_versao(pagina, pedido.versao, aviso_antes)
     digitar_moeda(pagina.locator(s.VALOR).first, pedido.valor_veiculo, "Valor do veículo")
-    digitar_moeda(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0), "Entrada")
+    digitar_moeda(pagina.locator(s.ENTRADA).first, pedido.entrada or ENTRADA_SEM_VALOR, "Entrada")
 
 
 def _escolher_versao(pagina: Page, versao_pedida: str | None, aviso_antes: str | None) -> None:
@@ -46,7 +49,7 @@ def _escolher_versao(pagina: Page, versao_pedida: str | None, aviso_antes: str |
             break
         aviso = aviso_novo(aviso_visivel(pagina, s.AVISOS_VEICULO), aviso_antes)
         if aviso:
-            falha = ErroRobo("O Itaú não encontrou o veículo pela placa")
+            falha = ErroRobo(o.placa_nao_encontrada("O Itaú"))
             falha.mensagem_banco = aviso
             raise falha
         pagina.wait_for_timeout(400)

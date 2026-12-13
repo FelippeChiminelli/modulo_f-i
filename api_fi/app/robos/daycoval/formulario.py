@@ -8,11 +8,12 @@ from decimal import Decimal
 from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 
+from app.robos import orientacao as o
 from app.robos.daycoval import seletores as s
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
 from app.robos.daycoval.listas import abrir, clicar_opcao, sem_spinner
 from app.robos.daycoval.parcelas import esperar_parcelas, ouvir_calculo
-from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
+from app.robos.modelos import CadastroLoja, ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
 
@@ -125,7 +126,7 @@ def _codigo(pagina: Page, controle: str, codigo: str, nome: str) -> None:
     opcoes = abrir(pagina, controle, str(numero))
     achados = [opcao for opcao in opcoes if _mesmo_codigo(opcao, numero)]
     if len(achados) != 1:
-        raise ErroRobo(f"O Daycoval não encontrou o {nome}.")
+        raise CadastroLoja(f"O {nome} cadastrado na credencial do Daycoval não existe no portal. {o.NA_CREDENCIAL}")
     clicar_opcao(pagina, controle, filtro=str(numero), escolha=achados[0])
 
 
@@ -138,7 +139,7 @@ def _produto(pagina: Page) -> None:
     opcoes = abrir(pagina, s.PRODUTO, None)
     leves = [opcao for opcao in opcoes if "LEVES" in opcao.upper() and "UTILIT" not in opcao.upper()]
     if len(leves) != 1:
-        raise ErroRobo("O Daycoval não ofereceu um produto de leves.")
+        raise CadastroLoja("O Daycoval não liberou o produto de veículos leves para esta loja. Peça ao seu contato no Daycoval para liberar.")
     clicar_opcao(pagina, s.PRODUTO, None, leves[0])
 
 
@@ -151,7 +152,7 @@ def _tabela(pagina: Page) -> None:
     if len(normais) == 1:
         clicar_opcao(pagina, s.TABELA, None, normais[0])
         return
-    raise ErroRobo("O Daycoval listou mais de uma tabela: " + "; ".join(opcoes[:8]))
+    raise CadastroLoja(f"O Daycoval liberou mais de uma tabela para esta loja e o robô não sabe qual usar ({'; '.join(opcoes[:8])}). {o.SUPORTE}")
 
 
 def _moeda(pagina: Page, controle: str, valor: Decimal, nome: str) -> bool:
@@ -173,7 +174,7 @@ def _moeda(pagina: Page, controle: str, valor: Decimal, nome: str) -> bool:
 def _data(campo, iso: str) -> None:
     partes = iso.split("-")
     if len(partes) != 3:
-        raise ErroRobo("Data de nascimento inválida.")
+        raise ErroRobo(o.NASCIMENTO_INVALIDO)
     ano, mes, dia = partes
     esperado = f"{dia}/{mes}/{ano}"
     # Digitada tecla a tecla, a máscara perde dígitos ('19/97', '10/21/997'). Inserida de uma vez, não.

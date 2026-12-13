@@ -4,6 +4,7 @@ import pytest
 
 from app.core.config import ConfigWorker
 from app.robos.modelos import (
+    CadastroLoja,
     ComputadorDesconectado,
     CredencialInvalida,
     ErroRobo,
@@ -201,7 +202,7 @@ def test_banco_sem_robo(chamadas):
     assert chamadas["finalizar"][0][2] == "Banco ainda não disponível no Aucta"
 
 
-def test_mensagem_mostrada_pelo_banco_tem_prioridade(monkeypatch, chamadas):
+def test_grava_a_orientacao_e_o_aviso_do_banco(monkeypatch, chamadas):
     def robo(*args):
         erro = ErroRobo("O BV não liberou o veículo após a pré-análise")
         erro.mensagem_banco = "CPF com restrição para esta operação"
@@ -209,7 +210,18 @@ def test_mensagem_mostrada_pelo_banco_tem_prioridade(monkeypatch, chamadas):
 
     _com_robo(monkeypatch, robo)
     processador.processar(SIMULACAO, _config())
-    assert chamadas["finalizar"] == [("erro", None, "CPF com restrição para esta operação", "dados")]
+    assert chamadas["finalizar"] == [
+        ("erro", None, "O BV não liberou o veículo após a pré-análise | Tela do banco: CPF com restrição para esta operação", "dados")
+    ]
+
+
+def test_cadastro_da_loja_tem_tipo_proprio(monkeypatch, chamadas):
+    def robo(*args):
+        raise CadastroLoja("O código da promotora cadastrado na credencial do Daycoval não existe no portal.")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["finalizar"][0][3] == "cadastro"
 
 
 def _robo_portal_fora():

@@ -5,6 +5,7 @@ import time
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.c6 import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.tela import ler_painel
@@ -35,13 +36,13 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
 
 def _validar(pedido: PedidoSimulacao) -> None:
     if not pedido.uf_licenciamento:
-        raise ErroRobo("Informe a UF de licenciamento.")
+        raise ErroRobo(o.SEM_UF)
     if not pedido.data_nascimento:
-        raise ErroRobo("O C6 exige a data de nascimento do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O C6", "a data de nascimento"))
     if len(celular_nacional(pedido.telefone or "")) < 10:
-        raise ErroRobo("O C6 exige o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O C6", "o celular com DDD"))
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 
 def _nascimento(data: str) -> str:
@@ -69,7 +70,7 @@ def _informar_placa(pagina: Page, placa: str) -> None:
             pagina.wait_for_timeout(ESPERA_FIPE_MS)
             return
         pagina.wait_for_timeout(300)
-    raise ErroRobo("O C6 não encontrou o veículo pela placa.")
+    raise ErroRobo(o.placa_nao_encontrada("O C6"))
 
 
 def _informar_valores(pagina: Page, pedido: PedidoSimulacao) -> None:
@@ -84,7 +85,7 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         _informar_valores(pagina, pedido)
     botao = pagina.get_by_role("button", name=s.BOTAO_SIMULAR)
     if botao.is_disabled():
-        raise ErroRobo(f"O C6 não aceitou os dados: {_erros_de_campo(pagina) or 'campo obrigatório vazio'}")
+        raise ErroRobo(o.dados_recusados("O C6", _erros_de_campo(pagina) or "campo obrigatório vazio"))
     botao.click()
     parcela = pagina.get_by_role("button", name=s.PARCELA).first
     recusa = pagina.get_by_text(s.RECUSA)
@@ -99,7 +100,7 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
             raise PortalIndisponivel("O C6 respondeu que o sistema está indisponível.")
         erros = _erros_de_campo(pagina)
         if erros:
-            raise ErroRobo(f"O C6 não aceitou os dados: {erros}")
+            raise ErroRobo(o.dados_recusados("O C6", erros))
         pagina.wait_for_timeout(500)
     raise PortalIndisponivel("O C6 não mostrou as parcelas depois de SIMULAR.")
 

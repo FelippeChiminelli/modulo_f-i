@@ -4,6 +4,7 @@ from typing import Any
 
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.json_portal import json_da_resposta, mensagem_da_api
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.safra import seletores as s
@@ -26,9 +27,9 @@ _DADOS_COMPLEMENTARES = {
 
 def validar(pedido: PedidoSimulacao) -> None:
     if len(celular_nacional(pedido.telefone or "")) != 11:
-        raise ErroRobo("O Safra exige o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O Safra", "o celular com DDD"))
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -49,10 +50,10 @@ def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
     if resposta.value.status >= 500:
         raise PortalIndisponivel(f"O Safra falhou ao consultar o CPF (HTTP {resposta.value.status})")
     if cadastro.get("isClienteMenor"):
-        raise ErroRobo("O Safra recusou o CPF: cliente menor de idade.")
+        raise ErroRobo("O Safra recusou o CPF: o cliente é menor de idade. Confira a data de nascimento no lead.")
     faltando = [nome for chave, nome in _DADOS_COMPLEMENTARES.items() if cadastro.get(chave)]
     if faltando:
-        raise ErroRobo(f"O Safra pediu {', '.join(faltando)} do cliente, que o robô ainda não preenche.")
+        raise ErroRobo(f"O Safra pediu {', '.join(faltando)} do cliente, que o robô ainda não preenche. Simule este cliente direto no portal do Safra. {o.SUPORTE}")
     digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
 
 
@@ -66,7 +67,7 @@ def _buscar_placa(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
     if resposta.value.status >= 500:
         raise PortalIndisponivel(f"O Safra falhou ao consultar a placa (HTTP {resposta.value.status})")
     if not isinstance(opcoes, list) or not opcoes:
-        falha = ErroRobo("O Safra não encontrou o veículo pela placa.")
+        falha = ErroRobo(o.placa_nao_encontrada("O Safra"))
         falha.mensagem_banco = mensagem_da_api(opcoes) if isinstance(opcoes, dict) else None
         raise falha
     if len(opcoes) == 1:
@@ -89,7 +90,7 @@ def _simular(pagina: Page) -> dict[str, Any]:
     if resposta.value.status >= 500:
         raise PortalIndisponivel(f"O Safra falhou ao simular (HTTP {resposta.value.status})")
     if resposta.value.status >= 400:
-        falha = ErroRobo("O Safra recusou a simulação.")
+        falha = ErroRobo("O Safra recusou a simulação. Veja o motivo do banco e, se for algum dado, corrija e simule de novo.")
         falha.mensagem_banco = mensagem_da_api(corpo)
         raise falha
     return corpo

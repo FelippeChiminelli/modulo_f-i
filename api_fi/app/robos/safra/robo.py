@@ -10,6 +10,7 @@ from pathlib import Path
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.safra import seletores as s
@@ -57,7 +58,7 @@ def simular(
 def _falha_do_portal(erro: ErroPlaywright, aviso: str | None) -> ErroRobo:
     """O aviso de tabelas que não contemplam o ano modelo trava a tela; é recusa do veículo, não queda."""
     if aviso and s.SEM_TABELA.search(aviso):
-        falha = ErroRobo("O Safra não financia o ano modelo deste veículo.")
+        falha = ErroRobo(f"O Safra não financia o ano modelo deste veículo. {o.OUTROS_BANCOS}")
         falha.mensagem_banco = "Nenhuma tabela do Safra contempla o ano modelo deste veículo."
         return falha
     motivo = erro.message.splitlines()[0][:220]

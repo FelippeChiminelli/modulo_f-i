@@ -6,42 +6,42 @@ from typing import Any
 
 from playwright.sync_api import Page, Response
 
+from app.robos import orientacao as o
 from app.robos.carbank import seletores as s
+from app.robos.carbank.veiculo import buscar_placa, escolher_versao
 from app.robos.datas import digitos_nascimento
 from app.robos.json_portal import json_da_resposta as _json
 from app.robos.json_portal import mensagem_da_api as _mensagem_api
-from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import digitar_moeda, digitar_texto, limpar_campo
 from app.robos.valores import celular_nacional
-from app.robos.versoes import indice_da_versao
 
 ESPERA_CALCULO_MS = 90_000
-ESPERA_VERSOES_MS = 15_000
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def validar(pedido: PedidoSimulacao) -> None:
     if len((pedido.nome or "").split()) < 2:
-        raise ErroRobo("O Carbank exige o nome completo do cliente, com sobrenome. Corrija o nome no lead e simule de novo.")
+        raise ErroRobo(o.falta_do_cliente("O Carbank", "o nome completo (com sobrenome)"))
     if not _EMAIL.match(pedido.email or ""):
-        raise ErroRobo("O Carbank exige o e-mail do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Carbank", "o e-mail"))
     if not pedido.data_nascimento:
-        raise ErroRobo("O Carbank exige a data de nascimento do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Carbank", "a data de nascimento"))
     if len(celular_nacional(pedido.telefone or "")) != 11:
-        raise ErroRobo("O Carbank exige o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O Carbank", "o celular com DDD"))
     if not pedido.quilometragem:
-        raise ErroRobo("O Carbank exige a quilometragem do veículo.")
+        raise ErroRobo(f"O Carbank exige a quilometragem do veículo. {o.NA_SIMULACAO}")
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 
 def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
     """Devolve o JSON da simulação criada pelo "Calcular" (com a pré-análise do Aprova+)."""
     _ligar_pre_analise(pagina)
     _preencher_cliente(pagina, pedido)
-    _buscar_placa(pagina, pedido.placa)
+    descricoes = buscar_placa(pagina, pedido.placa)
     digitar_texto(pagina.locator(s.QUILOMETRAGEM), str(pedido.quilometragem), "Quilometragem")
-    _escolher_versao(pagina, pedido.versao)
+    escolher_versao(pagina, pedido.versao, descricoes)
     digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
     if pedido.entrada is not None:
         digitar_moeda(pagina.locator(s.VALOR_ENTRADA), pedido.entrada, "Entrada")
@@ -79,32 +79,11 @@ def _digitar_livre(campo, texto: str, nome: str) -> None:
     raise PortalIndisponivel(f"{nome} ficou com {len(campo.input_value())} caracteres, esperado {len(esperado)}")
 
 
-def _buscar_placa(pagina: Page, placa: str) -> None:
-    with pagina.expect_response(lambda r: s.API_PLACA in r.url) as resposta:
-        digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
-    corpo = _json(resposta.value)
-    if resposta.value.status >= 400 or not corpo.get("ListaDescricaoMolicar"):
-        falha = ErroRobo("O Carbank não encontrou o veículo pela placa.")
-        falha.mensagem_banco = _mensagem_api(corpo)
-        raise falha
-
-
-def _escolher_versao(pagina: Page, versao: str | None) -> None:
-    pagina.locator(s.VERSAO_ABRIR).click()
-    opcoes = pagina.locator(s.VERSAO_OPCAO)
-    opcoes.first.wait_for(state="visible", timeout=ESPERA_VERSOES_MS)
-    textos = [" ".join(t.split()) for t in opcoes.all_inner_texts()]
-    alvo = indice_da_versao(textos, versao)
-    if alvo is None:
-        raise VersaoAmbigua(list(dict.fromkeys(t for t in textos if t)))
-    opcoes.nth(alvo).click()
-
-
 def _conferir_erros(pagina: Page) -> None:
     erros = [" ".join(t.split()) for t in pagina.locator(s.ERRO_CAMPO).all_inner_texts()]
     erros = [e for e in dict.fromkeys(erros) if e]
     if erros:
-        raise ErroRobo(f"O Carbank recusou os dados: {'; '.join(erros)}")
+        raise ErroRobo(o.dados_recusados("O Carbank", "; ".join(erros)))
 
 
 def _calcular(pagina: Page) -> dict[str, Any]:
@@ -124,7 +103,7 @@ def _calcular(pagina: Page) -> dict[str, Any]:
     if resposta.status >= 500:
         raise PortalIndisponivel(f"O Carbank falhou ao calcular (HTTP {resposta.status})")
     if resposta.status >= 400:
-        falha = ErroRobo("O Carbank recusou a simulação.")
+        falha = ErroRobo("O Carbank recusou a simulação. Veja o motivo do banco e, se for algum dado, corrija e simule de novo.")
         falha.mensagem_banco = _mensagem_api(corpo)
         raise falha
     return corpo
@@ -139,7 +118,7 @@ def _esperar_calculo(pagina: Page, respostas: list[Response]) -> Response:
         if respostas:
             return respostas[0]
         if recusa.is_visible():
-            falha = ErroRobo("O Carbank não tem oferta de Financiamento Convencional para este veículo.")
+            falha = ErroRobo(f"O Carbank não tem oferta de Financiamento Convencional para este veículo. {o.OUTROS_BANCOS}")
             falha.mensagem_banco = " ".join(recusa.inner_text().split())
             raise falha
         pagina.wait_for_timeout(500)

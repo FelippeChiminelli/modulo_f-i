@@ -5,6 +5,7 @@ import time
 
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.bbc import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.teclado import digitar_texto
@@ -42,7 +43,7 @@ def _esperar_resultado(pagina: Page) -> None:
         if cartao.is_visible():
             return
         if vazio.is_visible():
-            raise ErroRobo("O BBC não encontrou o veículo pela placa.")
+            raise ErroRobo(o.placa_nao_encontrada("O BBC"))
         pagina.wait_for_timeout(500)
     raise PortalIndisponivel("O BBC não respondeu a busca pela placa.")
 

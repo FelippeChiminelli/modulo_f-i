@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import formatar_reais
 
@@ -44,7 +45,7 @@ def ler_simulacao(dados: dict[str, Any], entrada_pedida: Decimal | None = None) 
 def _parada_no_cliente(aviso: str) -> ResultadoSimulacao:
     if _RECUSA.search(aviso):
         return ResultadoSimulacao(status="reprovado", mensagem=aviso[:500])
-    falha = ErroRobo("O BBC parou na consulta do cliente")
+    falha = ErroRobo(f"O BBC não aceitou os dados do cliente. Confira o motivo do banco. {o.NO_LEAD}")
     falha.mensagem_banco = aviso
     raise falha
 

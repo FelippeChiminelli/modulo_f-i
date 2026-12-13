@@ -27,12 +27,12 @@ def test_aviso_vazio_vira_none():
     assert limpar_aviso(None) is None
 
 
-def test_tipo_so_titulo_guarda_motivo_tecnico_e_aviso():
-    gravado = mensagem_do_erro("portal", "O Pan não mostrou as parcelas", "Atenção Serviço indisponível")
+def test_guarda_a_orientacao_e_o_aviso_do_banco():
+    gravado = mensagem_do_erro("O Pan não mostrou as parcelas", "Atenção Serviço indisponível")
 
     assert gravado == "O Pan não mostrou as parcelas | Tela do banco: Serviço indisponível"
 
 
-def test_tipo_dados_mostra_so_o_aviso_do_banco():
-    assert mensagem_do_erro("dados", "O C6 não aceitou os dados", "Atenção CPF inválido Ok") == "CPF inválido"
-    assert mensagem_do_erro("dados", "Informe a UF de licenciamento.", None) == "Informe a UF de licenciamento."
+def test_sem_aviso_ou_aviso_repetido_fica_so_a_orientacao():
+    assert mensagem_do_erro("Informe a UF de licenciamento.", None) == "Informe a UF de licenciamento."
+    assert mensagem_do_erro("O Itaú recusou: CPF inválido", "CPF inválido") == "O Itaú recusou: CPF inválido"

@@ -3,6 +3,7 @@
 import re
 from decimal import Decimal
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao
 
 _PARCELA = re.compile(
@@ -21,7 +22,7 @@ def digitos_telefone(valor: str) -> str:
     if digitos.startswith("55") and len(digitos) in (12, 13):
         digitos = digitos[2:]
     if len(digitos) not in (10, 11):
-        raise ErroRobo("Informe o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O Pan", "o celular com DDD"))
     return digitos
 
 

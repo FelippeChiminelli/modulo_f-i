@@ -6,6 +6,7 @@ from typing import Any
 
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.omni import seletores as s
 from app.robos.omni.respostas import Respostas
@@ -41,7 +42,7 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]
 def _validar(pedido: PedidoSimulacao) -> str:
     celular = celular_nacional(pedido.telefone or "")
     if len(celular) != 11:
-        raise ErroRobo("O Omni exige o celular do cliente com DDD (11 dígitos).")
+        raise ErroRobo(o.falta_do_cliente("O Omni", "o celular com DDD (11 dígitos)"))
     return celular
 
 
@@ -95,13 +96,13 @@ def _informar_placa(pagina: Page, placa: str, respostas: Respostas) -> dict[str,
 
 def _placa_recusada(consulta: dict[str, Any]) -> ErroRobo:
     if consulta.get("validationStatus") == "PRODUCT_MISMATCH":
-        falha = ErroRobo("A placa não é de automóvel para o Omni")
+        falha = ErroRobo(f"O Omni classifica este veículo em outro tipo de produto. {o.OUTROS_BANCOS}")
         falha.mensagem_banco = (
             "O Omni classifica este veículo em outro tipo de produto (ex.: utilitário de carga). "
             "Simule pelo portal do Omni escolhendo o tipo certo."
         )
         return falha
-    falha = ErroRobo("O Omni não encontrou a placa")
+    falha = ErroRobo(o.placa_nao_encontrada("O Omni"))
     mensagens = " ".join(m for m in consulta.get("messages") or [] if isinstance(m, str))
     falha.mensagem_banco = mensagens or "O Omni não encontrou esta placa. Confira a placa ou simule pelo portal."
     return falha

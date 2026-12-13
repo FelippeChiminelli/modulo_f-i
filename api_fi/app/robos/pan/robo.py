@@ -13,6 +13,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos.modelos import (
     ComputadorDesconectado,
     CredencialInvalida,
@@ -45,9 +46,9 @@ def simular(
     canal: str | None = None,
 ) -> ResultadoSimulacao:
     if not pedido.data_nascimento:
-        raise ErroRobo("Informe a data de nascimento do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Pan", "a data de nascimento"))
     if not pedido.telefone:
-        raise ErroRobo("Informe o celular do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Pan", "o celular com DDD"))
     # Sem bloquear, sem cache próprio e sem reaproveitar sessão: o Akamai do Pan desconfia de navegador incompleto.
     with abrir_pagina(
         proxy_socks,

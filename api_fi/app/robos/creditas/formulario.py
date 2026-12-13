@@ -7,6 +7,7 @@ from decimal import Decimal
 from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 
+from app.robos import orientacao as o
 from app.robos.creditas import seletores as s
 from app.robos.creditas.leitura import minimo_da_entrada
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
@@ -19,9 +20,9 @@ _PARCELA = re.compile(r"\d+x de R\$", re.IGNORECASE)
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     if not pedido.uf_licenciamento:
-        raise ErroRobo("Informe a UF de licenciamento.")
+        raise ErroRobo(o.SEM_UF)
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
     _fechar_pesquisa(pagina)
     pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
     recusa = _informar_cpf(pagina, pedido.cpf)
@@ -50,7 +51,7 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:
     placa = pagina.locator(s.PLACA)
     placa.wait_for(state="visible", timeout=ESPERA_ETAPA_MS)
     digitar_texto(placa, pedido.placa, "Placa")
-    modelo = _esperar_preenchido(pagina.locator(s.MODELO), "A Creditas não encontrou o veículo pela placa.")
+    modelo = _esperar_preenchido(pagina.locator(s.MODELO), o.placa_nao_encontrada("A Creditas"))
     _escolher_estado(pagina, pedido.uf_licenciamento or "")
     _fechar_pesquisa(pagina)
     _digitar_reais(pagina.locator(s.PRECO), pedido.valor_veiculo, "Valor de venda", apagar=False)
@@ -87,7 +88,7 @@ def _continuar(pagina: Page, url: str, falha: str) -> None:
 def _escolher_estado(pagina: Page, uf: str) -> None:
     nome = s.ESTADOS.get(uf.strip().upper())
     if not nome:
-        raise ErroRobo("Informe a UF de licenciamento com a sigla, por exemplo SC.")
+        raise ErroRobo(f"Informe a UF de licenciamento com a sigla, por exemplo SC. {o.NA_SIMULACAO}")
     campo = pagina.locator(s.UF)
     if nome.casefold() in (campo.input_value() or "").casefold():
         return
@@ -97,9 +98,9 @@ def _escolher_estado(pagina: Page, uf: str) -> None:
     try:
         pagina.get_by_text(nome, exact=True).click(timeout=8_000)
     except ErroPlaywright as erro:
-        raise ErroRobo(f"A Creditas não listou {nome} para licenciamento.") from erro
+        raise ErroRobo(f"A Creditas não aceita licenciamento em {nome}. {o.OUTROS_BANCOS}") from erro
     if nome.casefold() not in (campo.input_value() or "").casefold():
-        raise ErroRobo(f"A Creditas não aceitou o licenciamento em {nome}.")
+        raise ErroRobo(f"A Creditas não aceita licenciamento em {nome}. {o.OUTROS_BANCOS}")
 
 
 def _digitar_reais(campo, valor: Decimal, nome: str, apagar: bool) -> None:
@@ -153,7 +154,7 @@ def _esperar_recalculo(pagina: Page, anterior: str, pedida: Decimal) -> Decimal 
     while time.monotonic() < limite:
         corpo = _corpo(pagina)
         if "entrada deve ser" in corpo.casefold():
-            raise ErroRobo("A entrada deve ser menor que o valor de venda.")
+            raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
         minimo = minimo_da_entrada(" ".join(corpo.split()))
         if minimo is not None and pedida < minimo:
             return minimo

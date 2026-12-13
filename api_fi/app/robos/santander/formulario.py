@@ -9,6 +9,7 @@ from decimal import Decimal
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.santander import seletores as s
 from app.robos.datas import digitos_nascimento
@@ -30,7 +31,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         _digitar_mascara(pagina, pagina.locator(s.NASCIMENTO), digitos)
         esperada = f"{digitos[:2]}/{digitos[2:4]}/{digitos[4:]}"
         if pagina.locator(s.NASCIMENTO).input_value() != esperada:
-            raise ErroRobo("O Santander não aceitou a data de nascimento")
+            raise ErroRobo(f"O Santander não aceitou a data de nascimento do cliente. Confira a data. {o.NO_LEAD}")
     pagina.get_by_text(s.BUSCA_PLACA, exact=True).click(force=True)
     placa = pagina.locator(s.PLACA)
     placa.wait_for()
@@ -40,7 +41,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     try:
         pagina.get_by_text("Código FIPE").wait_for(timeout=ESPERA_VEICULO_MS)
     except TempoEsgotado as erro:
-        raise ErroRobo("O Santander não encontrou o veículo pela placa") from erro
+        raise ErroRobo(o.placa_nao_encontrada("O Santander")) from erro
     _esperar_carga(pagina)
     confirmar_veiculo(pagina, pedido.versao)
     _esperar_carga(pagina)
@@ -52,7 +53,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     except AssertionError as erro:
         acima = pagina.get_by_text(s.ACIMA_DA_FIPE)
         if acima.count() and acima.first.is_visible():
-            falha = ErroRobo("O valor do veículo passou do limite da FIPE aceito pelo Santander.")
+            falha = ErroRobo(f"O valor do veículo passou do limite da FIPE aceito pelo Santander. Reduza o valor do veículo. {o.NA_SIMULACAO}")
             falha.mensagem_banco = acima.first.inner_text().strip()
             raise falha from erro
         raise PortalIndisponivel("O Santander não liberou o avanço dos dados do veículo") from erro

@@ -6,6 +6,7 @@ from typing import Any
 
 from playwright.sync_api import Page, Response
 
+from app.robos import orientacao as o
 from app.robos.bbc import seletores as s
 from app.robos.bbc.veiculo import escolher_veiculo
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
@@ -35,9 +36,9 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]
 
 def _validar(pedido: PedidoSimulacao) -> None:
     if len(celular_nacional(pedido.telefone or "")) < 10:
-        raise ErroRobo("O BBC exige o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O BBC", "o celular com DDD"))
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 
 def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> str | None:
@@ -72,7 +73,7 @@ def _voltar_aos_bens(pagina: Page, pedido: PedidoSimulacao) -> None:
     if not bens.is_visible():
         aviso = _avancar_cliente(pagina)
         if aviso:
-            raise ErroRobo(f"O BBC parou ao voltar para os bens: {aviso}")
+            raise ErroRobo(f"O BBC não aceitou os dados do cliente: {aviso}. {o.NO_LEAD}")
 
 
 def _escolher_uf(pagina: Page, uf: str) -> None:
@@ -111,7 +112,7 @@ def _corpo(resposta: Response) -> dict[str, Any]:
         raise PortalIndisponivel(f"O BBC respondeu a simulação sem dados (HTTP {resposta.status}).") from erro
     if resposta.status >= 400:
         mensagem = corpo.get("message") if isinstance(corpo, dict) else None
-        falha = ErroRobo(f"O BBC recusou a simulação (HTTP {resposta.status}).")
+        falha = ErroRobo("O BBC recusou a simulação. Veja o motivo do banco e, se for algum dado, corrija e simule de novo.")
         falha.mensagem_banco = mensagem if isinstance(mensagem, str) else None
         raise falha
     return corpo

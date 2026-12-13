@@ -82,10 +82,10 @@ class ResultadoSimulacao(BaseModel):
 
 
 class ErroRobo(Exception):
-    """Falha que impede o robô de concluir a simulação.
+    """Falha que impede o robô de concluir a simulação por causa dos dados da simulação.
 
-    mensagem_banco guarda o aviso que o portal mostrou na tela, quando houver; é o texto
-    que o vendedor vê em destaque, no lugar da nossa descrição.
+    A mensagem diz ao vendedor o que corrigir. mensagem_banco guarda o aviso que o portal
+    mostrou na tela, quando houver; o CRM mostra os dois.
     """
 
     mensagem_banco: str | None = None
@@ -93,6 +93,10 @@ class ErroRobo(Exception):
 
 class CredencialInvalida(ErroRobo):
     pass
+
+
+class CadastroLoja(ErroRobo):
+    """O cadastro da loja no banco ou na credencial do CRM impede a simulação (códigos, loja, produtos)."""
 
 
 class PortalIndisponivel(ErroRobo):

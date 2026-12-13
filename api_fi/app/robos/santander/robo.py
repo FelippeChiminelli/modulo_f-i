@@ -12,8 +12,9 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos import sessoes
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.santander import seletores as s
 from app.robos.santander.formulario import preencher_ate_ofertas, preencher_entrada
 from app.robos.santander.leitura import ler_ofertas
@@ -38,9 +39,9 @@ def simular(
     canal: str | None = None,
 ) -> ResultadoSimulacao:
     if not pedido.data_nascimento:
-        raise ErroRobo("Informe a data de nascimento do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Santander", "a data de nascimento"))
     if not (pedido.empresa or "").strip():
-        raise ErroRobo("A simulação não trouxe a empresa do CRM para escolher a loja.")
+        raise CadastroLoja(f"A empresa desta loja não está definida no CRM. {o.SUPORTE}")
     sessao = sessoes.chave("santander", usuario, proxy_socks)
     with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, sessao=sessao) as pagina:
         try:

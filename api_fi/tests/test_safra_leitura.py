@@ -7,7 +7,7 @@ from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra.formulario import validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
 from app.robos.safra.robo import _falha_do_portal
-from app.robos.safra.versao import sem_espacos
+from app.robos.safra.versao import indice_na_lista, sem_espacos
 
 CONDICOES_60 = [
     {"farol": 1, "entradaMinima": 0.0, "entradaMaxima": 53159.99},
@@ -123,6 +123,19 @@ def test_validar_exige_celular_e_entrada_menor():
 
 def test_versao_da_lista_e_da_api_comparam_sem_espacos():
     assert sem_espacos(" CARGO 1.5 HDI TB4P BAS D  ") == sem_espacos("CARGO 1.5 HDI TB    4P BAS D")
+
+
+def test_versao_da_api_abreviada_acha_a_unica_parecida_na_lista():
+    lista = [
+        "PREMIER 1.0 TB 12V AT64P BAS AG",
+        "PREMIER 1.0 TB 12V AT64P BLI AG",
+        "PREMIER 1.0 TB 12V AT64P BLI AG",
+        "PREMIER 1.0 TB 12V AT64P COM AG",
+    ]
+
+    assert indice_na_lista(lista, "PREMIER 1.0 TB 12V A4P COM AG") == 3
+    assert indice_na_lista(lista, "PREMIER 1.0 TB 12V AT64P BAS AG") == 0
+    assert indice_na_lista(lista, "LT 1.0 TB 12V A4P COM AG") is None
 
 
 def test_aviso_sem_tabela_vira_recusa_do_veiculo():

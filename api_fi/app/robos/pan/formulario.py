@@ -11,6 +11,7 @@ from playwright.sync_api import Page
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.pan import seletores as s
 from app.robos.datas import digitos_nascimento
@@ -75,7 +76,7 @@ def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
         raise PortalIndisponivel("O Pan não mostrou o comparador de ofertas") from erro
 
     if not pedido.telefone:
-        raise ErroRobo("Informe o celular do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Pan", "o celular com DDD"))
     digitar_texto(pagina.locator(s.CELULAR), digitos_telefone(pedido.telefone), "Celular", forcar_clique=True)
     _preencher_nascimento(pagina, pedido.data_nascimento or "")
 
@@ -106,7 +107,7 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
             break
         pagina.wait_for_timeout(200)
     else:
-        raise ErroRobo("O Pan não liberou a placa. Confira o celular do cliente.")
+        raise ErroRobo(f"O Pan não liberou a placa. Confira o celular do cliente. {o.NO_LEAD}")
     if pedido.placa not in (placa.input_value() or "").upper():
         digitar_texto(placa, pedido.placa, "Placa", forcar_clique=True)
         placa.press("Enter")
@@ -114,9 +115,9 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
     try:
         pagina.locator(s.VALOR).first.or_(sem_veiculo).first.wait_for(state="visible", timeout=ESPERA_VEICULO_MS)
     except TempoEsgotado as erro:
-        raise _sem_veiculo("O Pan não encontrou o veículo pela placa.") from erro
+        raise _sem_veiculo(o.placa_nao_encontrada("O Pan")) from erro
     if sem_veiculo.first.is_visible():
-        raise _sem_veiculo("O Pan não tem esta placa no cadastro dele. Confira a placa ou simule pelo preenchimento manual no portal.")
+        raise _sem_veiculo(o.placa_nao_encontrada("O Pan"))
     _escolher_versao(pagina, pedido.versao)
     _digitar_reais(pagina.locator(s.VALOR).first, pedido.valor_veiculo, "Valor de venda")
     _digitar_reais(pagina.locator(s.ENTRADA).first, pedido.entrada or Decimal(0), "Valor de entrada")

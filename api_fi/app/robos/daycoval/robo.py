@@ -8,11 +8,12 @@ from pathlib import Path
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.daycoval import seletores as s
 from app.robos.daycoval.formulario import preencher_e_simular
 from app.robos.daycoval.leitura import ler_ofertas
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
 
@@ -64,19 +65,19 @@ def simular(
 def _codigos(extras: dict[str, str]) -> dict[str, str]:
     faltas = [rotulo for chave, rotulo in _CODIGOS if not str(extras.get(chave) or "").strip()]
     if faltas:
-        raise ErroRobo("Cadastre na credencial do Daycoval: " + ", ".join(faltas) + ".")
+        raise CadastroLoja("Cadastre na credencial do Daycoval (F&I › Credenciais dos bancos): " + ", ".join(faltas) + ".")
     return {chave: str(extras[chave]) for chave, _ in _CODIGOS}
 
 
 def _exigir_pedido(pedido: PedidoSimulacao) -> None:
     if not pedido.data_nascimento:
-        raise ErroRobo("Informe a data de nascimento do cliente.")
+        raise ErroRobo(o.falta_do_cliente("O Daycoval", "a data de nascimento"))
     if not pedido.uf_licenciamento:
-        raise ErroRobo("Informe a UF do licenciamento.")
+        raise ErroRobo(o.SEM_UF)
     if not (pedido.ano_modelo and pedido.marca and pedido.modelo):
         raise ErroRobo(
-            "O Daycoval não consulta a placa. Este veículo não está no estoque da loja, "
-            "então não deu para saber ano, marca e modelo."
+            "O Daycoval não consulta a placa, e este veículo não está no estoque da loja. "
+            "Cadastre o veículo no estoque (ano, marca e modelo) e simule de novo."
         )
 
 

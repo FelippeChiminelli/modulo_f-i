@@ -3,6 +3,7 @@
 import re
 import unicodedata
 
+from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, VersaoAmbigua
 
 
@@ -24,7 +25,7 @@ def escolher(opcoes: list[str], descricao: str, nome: str) -> str:
     # O catálogo do Daycoval repete versões com o mesmo nome; para o vendedor elas são uma só.
     limpas = list(dict.fromkeys(" ".join(opcao.split()) for opcao in opcoes if opcao.strip()))
     if not limpas:
-        raise ErroRobo(f"O catálogo do Daycoval não tem {nome} para este veículo.")
+        raise ErroRobo(f"O catálogo do Daycoval não tem {nome} para este veículo. {o.OUTROS_BANCOS}")
     if len(limpas) == 1:
         return limpas[0]
 

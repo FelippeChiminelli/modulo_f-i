@@ -4,6 +4,7 @@ import time
 
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos.bradesco import seletores as s
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.tela import ler_painel
@@ -41,18 +42,18 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
 
 def _validar(pedido: PedidoSimulacao) -> None:
     if not pedido.uf_licenciamento:
-        raise ErroRobo("Informe a UF de licenciamento.")
+        raise ErroRobo(o.SEM_UF)
     if len(celular_nacional(pedido.telefone or "")) < 10:
-        raise ErroRobo("O Bradesco exige o celular do cliente com DDD.")
+        raise ErroRobo(o.falta_do_cliente("O Bradesco", "o celular com DDD"))
     if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
-        raise ErroRobo("A entrada precisa ser menor que o valor do veículo.")
+        raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 
 def _avancar(pagina: Page, chegou, espera_s: int) -> str | None:
     """Clica em Avançar e espera a próxima etapa. Devolve o texto do aviso se o banco parar antes."""
     botao = pagina.get_by_role("button", name=s.BOTAO_AVANCAR)
     if botao.is_disabled():
-        raise ErroRobo(f"O Bradesco não aceitou os dados: {_erros_de_campo(pagina) or 'campo obrigatório vazio'}")
+        raise ErroRobo(o.dados_recusados("O Bradesco", _erros_de_campo(pagina) or "campo obrigatório vazio"))
     botao.click()
     limite = time.monotonic() + espera_s
     while time.monotonic() < limite:
@@ -63,7 +64,7 @@ def _avancar(pagina: Page, chegou, espera_s: int) -> str | None:
             return _texto(dialogo.first)
         erros = _erros_de_campo(pagina)
         if erros:
-            raise ErroRobo(f"O Bradesco não aceitou os dados: {erros}")
+            raise ErroRobo(o.dados_recusados("O Bradesco", erros))
         pagina.wait_for_timeout(500)
     raise PortalIndisponivel("O Bradesco não passou para a próxima etapa.")
 
@@ -89,7 +90,7 @@ def _informar_placa(pagina: Page, pedido: PedidoSimulacao) -> None:
         if veiculo.input_value().strip():
             return
         pagina.wait_for_timeout(300)
-    raise ErroRobo("O Bradesco não encontrou o veículo pela placa.")
+    raise ErroRobo(o.placa_nao_encontrada("O Bradesco"))
 
 
 def _escolher_versao(pagina: Page, versao: str | None) -> None:

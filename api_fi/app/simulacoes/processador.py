@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.core.config import ConfigWorker
 from app.robos.modelos import (
+    CadastroLoja,
     ComputadorDesconectado,
     CredencialInvalida,
     ErroRobo,
@@ -85,7 +86,7 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
             return
         tipo = tipo_do_erro(erro)
         log.warning("Simulação %s no banco %s terminou em %s: %s | banco: %s", simulacao_id, banco, tipo, erro, erro.mensagem_banco)
-        falhar(tipo, mensagem_do_erro(tipo, str(erro), erro.mensagem_banco))
+        falhar(tipo, mensagem_do_erro(str(erro), erro.mensagem_banco))
         return
     except Exception:
         log.exception("Simulação %s falhou no banco %s", simulacao_id, banco)
@@ -107,6 +108,8 @@ def deve_repetir(erro: ErroRobo, tentativas: int) -> bool:
 def tipo_do_erro(erro: ErroRobo) -> str:
     if isinstance(erro, CredencialInvalida):
         return "credencial"
+    if isinstance(erro, CadastroLoja):
+        return "cadastro"
     if isinstance(erro, ForaDoHorario):
         return "fora_do_horario"
     if isinstance(erro, ComputadorDesconectado):

@@ -2,7 +2,8 @@
 
 import re
 
-from app.robos.modelos import ErroRobo
+from app.robos import orientacao as o
+from app.robos.modelos import CadastroLoja
 
 
 def escolher_loja(opcoes: list[str], nome_empresa: str) -> str:
@@ -14,8 +15,8 @@ def escolher_loja(opcoes: list[str], nome_empresa: str) -> str:
     if len(candidatas) == 1:
         return candidatas[0]
     if not candidatas:
-        raise ErroRobo(f"A loja do CRM não aparece no Santander: {nome_empresa.strip()}")
-    raise ErroRobo("O Santander tem mais de uma loja parecida com a do CRM")
+        raise CadastroLoja(f"A loja {nome_empresa.strip()} não aparece no portal do Santander com este login. Confira se o login da credencial é da loja certa. {o.NA_CREDENCIAL}")
+    raise CadastroLoja(f"O login do Santander tem mais de uma loja parecida com a do CRM e o robô não sabe qual usar. {o.SUPORTE}")
 
 
 def _nome(opcao: str) -> str:

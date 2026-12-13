@@ -10,8 +10,9 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos.itau import seletores as s
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedirCodigo, PortalIndisponivel
+from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedirCodigo, PortalIndisponivel
 from app.robos.tela import aviso_visivel
 
 ESPERA_LOGIN_MS = 30_000
@@ -53,7 +54,7 @@ def _esperar_entrada(pagina: Page, pedir_codigo: PedirCodigo | None) -> bool:
             return True
         if _visivel(codigo):
             if pedir_codigo is None:
-                raise ErroRobo("Este login do Itaú pede o código de uso único (autenticador) a cada entrada.")
+                raise CadastroLoja(f"Este login do Itaú pede o código do aplicativo autenticador e o CRM não abriu o pedido do código. {o.SUPORTE}")
             return _informar_codigo(pagina, pedir_codigo)
         pagina.wait_for_timeout(500)
     return False
@@ -66,7 +67,7 @@ def _informar_codigo(pagina: Page, pedir_codigo: PedirCodigo) -> bool:
     for _ in range(TENTATIVAS_CODIGO):
         codigo = pedir_codigo(aviso)
         if not codigo:
-            raise ErroRobo("O código de uso único do Itaú não foi informado a tempo. Simule de novo.")
+            raise ErroRobo("O Itaú pediu o código do aplicativo autenticador e ele não foi digitado em até 2 minutos. Simule de novo e digite o código quando o card do Itaú pedir.")
         quadro.locator(s.CODIGO_USO_UNICO).fill(codigo)
         quadro.locator(s.BOTAO_ENTRAR).click()
         limite = time.monotonic() + ESPERA_CODIGO_MS / 1000
@@ -79,7 +80,7 @@ def _informar_codigo(pagina: Page, pedir_codigo: PedirCodigo) -> bool:
         else:
             return False
         aviso = "O Itaú recusou o código. Digite o código novo que aparece no aplicativo."
-    raise ErroRobo("O Itaú recusou o código de uso único informado.")
+    raise ErroRobo("O Itaú recusou o código do aplicativo autenticador duas vezes. Simule de novo e digite o código que estiver aparecendo no aplicativo na hora.")
 
 
 def _codigo_recusado(quadro) -> bool:

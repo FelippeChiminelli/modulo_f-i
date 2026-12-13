@@ -12,6 +12,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.itau import seletores as s
 from app.robos.itau.leitura import ler_condicoes, ler_recusa
@@ -78,7 +79,7 @@ def _continuar(pagina: Page) -> None:
     try:
         expect(botao).to_be_enabled(timeout=10_000)
     except AssertionError as erro:
-        raise ErroRobo("O Itaú não liberou o CPF para continuar") from erro
+        raise ErroRobo("O Itaú não aceitou o CPF do cliente. Confira o CPF no lead; se estiver certo, o Itaú não atende este cliente.") from erro
     botao.click()
     pagina.get_by_role("tab", name=s.ABA_PLACA).wait_for()
 
@@ -90,7 +91,7 @@ def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
     except AssertionError as erro:
         diagnostico = diagnostico_da_tela(pagina)
         log.warning("Itaú não liberou o Simular; tela: %s", diagnostico)
-        falha = ErroRobo("O Itaú não liberou o botão de simular")
+        falha = ErroRobo(f"O Itaú não aceitou os valores da simulação. Confira o valor do veículo e a entrada. {o.NA_SIMULACAO}")
         falha.mensagem_banco = "; ".join(diagnostico.get("mensagens", [])[:3]) or None
         raise falha from erro
     botao.click()
