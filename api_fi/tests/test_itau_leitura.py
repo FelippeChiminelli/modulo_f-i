@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from app.robos.itau.leitura import ler_condicoes, ler_recusa
+from app.robos.itau.leitura import ler_condicoes, ler_recusa, recusa_do_cliente
 from app.robos.itau.veiculo import aviso_novo
 
 TEXTO = (
@@ -102,6 +102,11 @@ def test_recusa_quando_o_banco_nega():
 
     assert resultado is not None
     assert resultado.status == "reprovado"
+
+
+def test_recusa_do_cliente_na_tela_do_cpf():
+    texto = "Identificação do cliente CPF 000.000.000-00 Não temos condições aprováveis para este cliente. Continuar"
+    assert recusa_do_cliente(texto) == "Não temos condições aprováveis para este cliente."
 
 
 def test_ignora_texto_sem_recusa():

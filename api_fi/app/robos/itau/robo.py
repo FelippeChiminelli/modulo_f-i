@@ -15,7 +15,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.itau import seletores as s
-from app.robos.itau.leitura import ler_condicoes, ler_recusa
+from app.robos.itau.leitura import ler_condicoes, ler_recusa, recusa_do_cliente
 from app.robos.itau.login import AVISOS_LOGIN, ESPERA_LOGIN_MS, entrar
 from app.robos.itau.veiculo import diagnostico_da_tela, preencher_veiculo
 from app.robos.modelos import ErroRobo, PedirCodigo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
@@ -45,7 +45,9 @@ def simular(
             entrar(pagina, usuario, senha, pedir_codigo)
             _abrir_simulador(pagina)
             _preencher_cpf(pagina, pedido.cpf)
-            _continuar(pagina)
+            recusa = _continuar(pagina)
+            if recusa:
+                return recusa
             preencher_veiculo(pagina, pedido)
             return _simular_e_ler(pagina)
         except ErroRobo as erro:
@@ -74,14 +76,36 @@ def _preencher_cpf(pagina: Page, cpf: str) -> None:
     campo.press_sequentially(cpf, delay=40)
 
 
-def _continuar(pagina: Page) -> None:
+def _continuar(pagina: Page) -> ResultadoSimulacao | None:
+    """None quando a etapa do veículo abriu. A recusa do cliente vem antes, com o Continuar desligado."""
     botao = pagina.get_by_role("button", name=s.BOTAO_CONTINUAR, exact=True)
     try:
         expect(botao).to_be_enabled(timeout=10_000)
     except AssertionError as erro:
+        recusa = _recusa_na_tela(pagina)
+        if recusa:
+            return recusa
         raise ErroRobo("O Itaú não aceitou o CPF do cliente. Confira o CPF no lead; se estiver certo, o Itaú não atende este cliente.") from erro
     botao.click()
-    pagina.get_by_role("tab", name=s.ABA_PLACA).wait_for()
+    aba = pagina.get_by_role("tab", name=s.ABA_PLACA)
+    aviso = pagina.get_by_text(re.compile(r"condi[çc][õo]es aprov[áa]veis", re.IGNORECASE))
+    try:
+        aba.or_(aviso).first.wait_for(timeout=20_000)
+    except TempoEsgotado as erro:
+        raise PortalIndisponivel("O Itaú não abriu o veículo depois do CPF") from erro
+    if aba.is_visible():
+        return None
+    return _recusa_na_tela(pagina)
+
+
+def _recusa_na_tela(pagina: Page) -> ResultadoSimulacao | None:
+    try:
+        frase = recusa_do_cliente(pagina.locator("body").inner_text(timeout=2_000))
+    except ErroPlaywright:
+        return None
+    if not frase:
+        return None
+    return ResultadoSimulacao(status="reprovado", mensagem=frase)
 
 
 def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:

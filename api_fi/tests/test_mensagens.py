@@ -16,6 +16,17 @@ def test_limpa_botoes_da_recusa_do_bv():
     assert limpar_aviso(texto) == "Crédito não autorizado A simulação não atendeu aos nossos critérios de análise."
 
 
+def test_limpa_botoes_da_analise_pendente_do_omni():
+    texto = (
+        "Análise pendente A análise do cliente ainda não foi concluída. "
+        "Por favor, tente novamente. Tentar novamente Cancelar"
+    )
+
+    assert limpar_aviso(texto) == (
+        "Análise pendente A análise do cliente ainda não foi concluída. Por favor, tente novamente."
+    )
+
+
 def test_remove_titulo_repetido():
     texto = "Cliente não elegível Cliente não elegível para simulação de crédito. Ir pra home"
 

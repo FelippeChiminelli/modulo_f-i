@@ -25,7 +25,12 @@ _ENTRADA_MINIMA = re.compile(rf"Não aprovamos abaixo de ({_REAIS})", re.IGNOREC
 _ENTRADA_SUGERIDA = re.compile(rf"a partir de ({_REAIS})", re.IGNORECASE)
 _FAIXA_ENTRADA = re.compile(rf"Valor de entrada ({_REAIS})\s*\|\s*({_REAIS})", re.IGNORECASE)
 _RECUSA = re.compile(
-    r"n[ãa]o foi poss[íi]vel|n[ãa]o aprov|recusad|negad|sem oferta",
+    r"n[ãa]o foi poss[íi]vel|n[ãa]o aprov|recusad|negad|sem oferta|condi[çc][õo]es aprov[áa]veis",
+    re.IGNORECASE,
+)
+# Na identificação do cliente o Itaú mostra isso e deixa o Continuar desligado. Não é tela travada.
+_RECUSA_DO_CLIENTE = re.compile(
+    r"N[ãa]o temos condi[çc][õo]es aprov[áa]veis para este cliente\.?",
     re.IGNORECASE,
 )
 
@@ -67,6 +72,12 @@ def _trecho_condicoes(texto: str) -> str:
     plano = " ".join(texto.split())
     inicio = plano.casefold().find(_CONDICOES)
     return plano[inicio:] if inicio >= 0 else plano
+
+
+def recusa_do_cliente(texto: str) -> str | None:
+    """A frase curta da tela de CPF, quando o Itaú não segue para o veículo."""
+    achado = _RECUSA_DO_CLIENTE.search(" ".join(texto.split()))
+    return achado.group(0).rstrip(".") + "." if achado else None
 
 
 def ler_recusa(texto: str) -> ResultadoSimulacao | None:

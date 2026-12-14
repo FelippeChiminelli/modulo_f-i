@@ -1,16 +1,15 @@
 """Texto gravado em fi_simulacoes.erro e na mensagem de reprovação.
 
 Os avisos dos portais vêm com rótulos de botões e títulos repetidos; aqui eles saem.
-Nos tipos em que o CRM mostra só uma frase fixa (somenteTitulo em
-crm/src/features/fi/utils/situacao.ts: portal, credencial e computador), o vendedor não vê o
-texto gravado; ele fica para a depuração.
+No CRM, portal, credencial e computador mostram o título fixo e, quando existe, o aviso do
+banco. A frase técnica do robô fica só na depuração.
 """
 
 import re
 
 _RUIDO_INICIO = re.compile(r"^(?:aten[çc][ãa]o|cancel|close|fechar|error|warning)\b[\s:.!-]*", re.IGNORECASE)
 _RUIDO_FIM = re.compile(
-    r"\s*\b(?:ok,? entendi|ok|fechar|close|cancel|voltar|ir pra home|ir para a p[áa]gina inicial|tentar com outro cpf)$",
+    r"\s*\b(?:ok,? entendi|ok|fechar|close|cancel|cancelar|voltar|ir pra home|ir para a p[áa]gina inicial|tentar com outro cpf|tentar novamente)$",
     re.IGNORECASE,
 )
 _TITULO_REPETIDO = re.compile(r"^(.{8,80}?)\s+\1", re.IGNORECASE)
