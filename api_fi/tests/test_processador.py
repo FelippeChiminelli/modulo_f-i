@@ -116,6 +116,28 @@ def test_versao_ambigua_aguarda_escolha_do_vendedor(monkeypatch, chamadas):
     assert chamadas["finalizar"] == [("aguardando_versao", {"opcoes_versao": ["Básico", "Completo"]}, None, None)]
 
 
+def test_erro_do_robo_grava_o_print(monkeypatch, chamadas):
+    monkeypatch.setattr(processador.capturas, "publicar", lambda pasta, empresa, sim: "emp/sim.png")
+    gravadas = []
+    monkeypatch.setattr(processador.repositorio, "definir_captura", lambda sim, caminho: gravadas.append((sim, caminho)))
+
+    def robo(*args):
+        raise ErroRobo("O banco recusou os dados")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar({**SIMULACAO, "empresa_id": "emp"}, _config())
+    assert gravadas == [("sim-1", "emp/sim.png")]
+
+
+def test_acerto_depois_da_repeticao_apaga_o_print(monkeypatch, chamadas):
+    apagadas = []
+    monkeypatch.setattr(processador.capturas, "apagar_publicada", lambda empresa, sim: apagadas.append((empresa, sim)))
+    monkeypatch.setattr(processador.repositorio, "definir_captura", lambda sim, caminho: apagadas.append((sim, caminho)))
+    _com_robo(monkeypatch, lambda *args: ResultadoSimulacao(status="aprovado"))
+    processador.processar({**SIMULACAO, "empresa_id": "emp", "tentativas": 2}, _config())
+    assert apagadas == [("emp", "sim-1"), ("sim-1", None)]
+
+
 def test_login_recusado_invalida_a_credencial(monkeypatch, chamadas):
     def robo(*args):
         raise CredencialInvalida("Usuário ou senha inválidos")

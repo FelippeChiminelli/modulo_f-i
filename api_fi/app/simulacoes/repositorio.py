@@ -88,6 +88,11 @@ def finalizar_simulacao(
     )
 
 
+def definir_captura(simulacao_id: str, caminho: str | None) -> None:
+    """Caminho do print no Storage; None apaga o vínculo quando a nova tentativa dá certo."""
+    get_supabase().table("fi_simulacoes").update({"captura": caminho}).eq("id", simulacao_id).execute()
+
+
 def devolver_para_fila(simulacao_id: str) -> None:
     """Volta para pendente; a reserva conta a nova tentativa."""
     (

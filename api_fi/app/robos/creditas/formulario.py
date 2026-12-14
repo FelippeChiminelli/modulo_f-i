@@ -10,6 +10,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from app.robos import orientacao as o
 from app.robos.creditas import seletores as s
 from app.robos.creditas.leitura import minimo_da_entrada
+from app.robos.creditas.modelo import escolher_modelo
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.teclado import pressionar_tecla, digitar_texto
 from app.robos.valores import formatar_reais, ler_reais
@@ -51,7 +52,7 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:
     placa = pagina.locator(s.PLACA)
     placa.wait_for(state="visible", timeout=ESPERA_ETAPA_MS)
     digitar_texto(placa, pedido.placa, "Placa")
-    modelo = _esperar_preenchido(pagina.locator(s.MODELO), o.placa_nao_encontrada("A Creditas"))
+    modelo = escolher_modelo(pagina, pedido.versao)
     _escolher_estado(pagina, pedido.uf_licenciamento or "")
     _fechar_pesquisa(pagina)
     _digitar_reais(pagina.locator(s.PRECO), pedido.valor_veiculo, "Valor de venda", apagar=False)
@@ -191,16 +192,6 @@ def _texto_da_tela(pagina: Page, modelo: str) -> str:
     if campo.count():
         vencimento = campo.input_value()
     return f"{corpo}\nVeículo: {modelo}\nEntrada: {entrada}\nVencimento: {vencimento}"
-
-
-def _esperar_preenchido(campo, falha: str) -> str:
-    limite = time.monotonic() + 15
-    while time.monotonic() < limite:
-        valor = (campo.input_value() or "").strip()
-        if len(valor) > 2:
-            return valor
-        campo.page.wait_for_timeout(400)
-    raise PortalIndisponivel(falha)
 
 
 def _valor_reais(texto: str | None) -> Decimal | None:

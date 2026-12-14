@@ -30,6 +30,7 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     aviso = _avancar(pagina, lambda: pagina.locator(s.PLACA).is_visible(), ESPERA_ETAPA_S)
     if aviso:
         return aviso
+    # A busca da placa só responde depois da UF; sem ela, o Bradesco não devolve o veículo.
     _escolher_uf(pagina, pedido.uf_licenciamento or "")
     _informar_placa(pagina, pedido)
     digitar_moeda(pagina.locator(s.VALOR), pedido.valor_veiculo, "Valor do veículo")

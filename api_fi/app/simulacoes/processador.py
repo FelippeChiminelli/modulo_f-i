@@ -19,7 +19,7 @@ from app.robos.modelos import (
     VersaoAmbigua,
 )
 from app.robos.valores import interpretar_valor_digitado
-from app.simulacoes import repositorio
+from app.simulacoes import capturas, repositorio
 from app.simulacoes.bancos import ROBOS
 from app.simulacoes.codigo import pedido_de_codigo
 from app.simulacoes.mensagens import limpar_aviso, mensagem_do_erro
@@ -69,15 +69,18 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
             falhar("inesperado", ERRO_INESPERADO)
             return
 
+    pasta = capturas.pasta_da_simulacao(config.WORKER_PASTA_CAPTURAS, simulacao_id)
     try:
-        resultado = _chamar_robo(robo, pedido, credencial, proxy, config, simulacao_id)
+        resultado = _chamar_robo(robo, pedido, credencial, proxy, config, pasta, simulacao_id)
     except VersaoAmbigua as erro:
+        capturas.descartar(pasta)
         repositorio.marcar_credencial(profile_id, banco, "valida")
         repositorio.finalizar_simulacao(
             simulacao_id, "aguardando_versao", resultado={"opcoes_versao": erro.opcoes}
         )
         return
     except ErroRobo as erro:
+        _guardar_tela(simulacao, pasta)
         if isinstance(erro, CredencialInvalida):
             repositorio.marcar_credencial(profile_id, banco, "invalida")
         if deve_repetir(erro, simulacao.get("tentativas") or 1):
@@ -89,10 +92,14 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
         falhar(tipo, mensagem_do_erro(str(erro), erro.mensagem_banco))
         return
     except Exception:
+        _guardar_tela(simulacao, pasta)
         log.exception("Simulação %s falhou no banco %s", simulacao_id, banco)
         falhar("inesperado", ERRO_INESPERADO)
         return
 
+    capturas.descartar(pasta)
+    if (simulacao.get("tentativas") or 1) > 1:
+        _esquecer_tela(simulacao)
     repositorio.marcar_credencial(profile_id, banco, "valida")
     if resultado.status == "reprovado":
         resultado.mensagem = limpar_aviso(resultado.mensagem)
@@ -160,7 +167,25 @@ def _completar_veiculo(pedido: PedidoSimulacao, empresa_id: str | None) -> Pedid
     )
 
 
-def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker, simulacao_id: str):
+def _guardar_tela(simulacao: dict[str, Any], pasta: Path | None) -> None:
+    caminho = capturas.publicar(pasta, simulacao.get("empresa_id"), simulacao["id"])
+    if not caminho:
+        return
+    try:
+        repositorio.definir_captura(simulacao["id"], caminho)
+    except Exception:
+        log.exception("Não gravei o print da simulação %s", simulacao["id"])
+
+
+def _esquecer_tela(simulacao: dict[str, Any]) -> None:
+    capturas.apagar_publicada(simulacao.get("empresa_id"), simulacao["id"])
+    try:
+        repositorio.definir_captura(simulacao["id"], None)
+    except Exception:
+        log.exception("Não limpei o print da simulação %s", simulacao["id"])
+
+
+def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker, pasta: Path | None, simulacao_id: str):
     extras = credencial.get("campos_extras") or {}
     if not isinstance(extras, dict):
         extras = {}
@@ -176,7 +201,7 @@ def _chamar_robo(robo, pedido, credencial, proxy, config: ConfigWorker, simulaca
         credencial["senha"],
         proxy,
         config.WORKER_NAVEGADOR_VISIVEL,
-        Path(config.WORKER_PASTA_CAPTURAS) if config.WORKER_PASTA_CAPTURAS else None,
+        pasta,
         config.WORKER_CANAL_NAVEGADOR,
         **kwargs,
     )
