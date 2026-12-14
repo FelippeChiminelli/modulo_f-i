@@ -5,6 +5,7 @@ import pytest
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.omni.formulario import _placa_recusada
 from app.robos.omni.leitura import ler_simulacao
+from app.robos.omni.respostas import eh_analise_pendente
 
 PEDIDO = PedidoSimulacao(cpf="00000000000", placa="ABC1D23", valor_veiculo=Decimal("102900"), entrada=Decimal("30000"))
 
@@ -73,6 +74,16 @@ def test_sem_parcelas_gera_erro():
     dados = {**DADOS, "simulacao": {"paymentDetails": {"termsOfPayment": []}}}
     with pytest.raises(ErroRobo, match="parcelas"):
         ler_simulacao(dados, PEDIDO)
+
+
+def test_analise_pendente_nao_e_queda_do_portal():
+    texto = (
+        "Análise pendente A análise do cliente ainda não foi concluída. "
+        "Por favor, tente novamente. Tentar novamente Cancelar"
+    )
+
+    assert eh_analise_pendente(texto) is True
+    assert eh_analise_pendente("O Omni não passou da consulta do CPF.") is False
 
 
 def test_utilitario_de_carga_explica_o_tipo_de_produto():

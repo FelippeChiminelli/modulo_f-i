@@ -5,13 +5,17 @@ tela abrir), então o robô escuta todas e espera a que precisa.
 """
 
 import json
+import re
 import time
 from typing import Any, Callable
 
 from playwright.sync_api import Page, Response
 
-from app.robos.modelos import PortalIndisponivel
+from app.robos.modelos import ErroRobo, PortalIndisponivel
 from app.robos.omni import seletores as s
+from app.robos.tela import aviso_visivel
+
+_ANALISE_PENDENTE = re.compile(r"an[aá]lise pendente|ainda n[aã]o foi conclu[ií]da", re.IGNORECASE)
 
 _ESCUTADAS = (s.API_ANALISE, s.API_PLACA, s.API_SIMULACAO)
 _RESULTADOS_DE_RECUSA = {"REFUSED", "REJECTED", "DENIED", "REPROVED", "DECLINED"}
@@ -54,15 +58,26 @@ class Respostas:
         return pendencia.get("proceed") is False or str(corpo.get("analysisResult")).upper() in _RESULTADOS_DE_RECUSA
 
     def esperar(self, pronto: Callable[[], bool], espera_s: int, etapa: str) -> bool:
-        """True quando `pronto`; False se a análise recusou antes. Esgotado o tempo, portal lento."""
+        """True quando `pronto`; False se a análise recusou antes. Esgotado o tempo, portal lento.
+        Análise pendente não é queda do site: o banco não simulou este cliente."""
         limite = time.monotonic() + espera_s
         while time.monotonic() < limite:
             if pronto():
                 return True
             if self.recusa():
                 return False
+            pendente = aviso_visivel(self.pagina, (s.AVISO,))
+            if eh_analise_pendente(pendente):
+                falha = ErroRobo("O Omni não concluiu a análise deste cliente.")
+                falha.mensagem_banco = pendente
+                raise falha
             self.pagina.wait_for_timeout(500)
         raise PortalIndisponivel(f"O Omni não passou {etapa}.")
+
+
+def eh_analise_pendente(texto: str | None) -> bool:
+    """O diálogo pede para tentar de novo porque a análise do cliente não terminou."""
+    return bool(texto and _ANALISE_PENDENTE.search(texto))
 
 
 def _json(texto: str | None) -> dict[str, Any]:
