@@ -6,6 +6,7 @@ que já pode ver a simulação (o vendedor dono, ou o admin da loja).
 
 import logging
 import shutil
+import tempfile
 from pathlib import Path
 
 from app.core.supabase_client import get_supabase
@@ -15,9 +16,11 @@ log = logging.getLogger(__name__)
 BUCKET = "fi-capturas"
 
 
-def pasta_da_simulacao(base: str, simulacao_id: str) -> Path | None:
-    """Uma pasta por simulação: workers em paralelo não misturam os prints."""
-    return Path(base) / simulacao_id if base else None
+def pasta_da_simulacao(base: str, simulacao_id: str) -> Path:
+    """Uma pasta por simulação. Sem pasta configurada, usa o temporário: o servidor deixa
+    WORKER_PASTA_CAPTURAS vazio para não guardar dados de cliente no disco."""
+    raiz = Path(base) if base else Path(tempfile.gettempdir()) / "fi-capturas"
+    return raiz / simulacao_id
 
 
 def publicar(pasta: Path | None, empresa_id: str | None, simulacao_id: str) -> str | None:

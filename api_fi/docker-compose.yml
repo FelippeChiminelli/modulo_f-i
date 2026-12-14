@@ -32,7 +32,7 @@ services:
     env_file: .env
     environment:
       WORKER_HOST_TUNEL: 127.0.0.1
-      # Prints de falha têm dados de clientes; desligados no servidor.
+      # Sem pasta fixa: o print vai para o temporário, sobe ao Storage e é apagado.
       WORKER_PASTA_CAPTURAS: ""
     network_mode: service:gateway
     # Chrome usa /dev/shm; o padrão de 64 MB do Docker trava páginas pesadas.

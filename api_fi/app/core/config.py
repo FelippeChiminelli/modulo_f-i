@@ -49,7 +49,7 @@ class ConfigWorker(ConfigBase):
     # "chrome" usa o Google Chrome instalado; o BV bloqueia o Chromium do Playwright sem janela.
     WORKER_CANAL_NAVEGADOR: str | None = "chrome"
     WORKER_NAVEGADOR_VISIVEL: bool = False
-    # Prints de falha contêm dados do cliente; vazio desliga.
+    # Onde o print fica até ir para o Storage. Vazio usa uma pasta temporária, que é apagada.
     WORKER_PASTA_CAPTURAS: str = ".capturas"
     # Onde o gateway SSH expõe as portas dos túneis (mesma máquina/container do worker).
     WORKER_HOST_TUNEL: str = "127.0.0.1"

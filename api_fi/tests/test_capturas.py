@@ -19,6 +19,11 @@ def _cliente(balde):
     return type("Cliente", (), {"storage": type("S", (), {"from_": lambda self, nome: balde})()})()
 
 
+def test_sem_pasta_configurada_usa_o_temporario(tmp_path, monkeypatch):
+    monkeypatch.setattr(capturas.tempfile, "gettempdir", lambda: str(tmp_path))
+    assert capturas.pasta_da_simulacao("", "sim") == tmp_path / "fi-capturas" / "sim"
+
+
 def test_sem_print_nao_envia_e_apaga_a_pasta(tmp_path, monkeypatch):
     balde = _Balde()
     monkeypatch.setattr(capturas, "get_supabase", lambda: _cliente(balde))
