@@ -24,6 +24,8 @@ def publicar(pasta: Path | None, empresa_id: str | None, simulacao_id: str) -> s
     """Devolve o caminho no Storage, ou None quando não há print ou o envio falhou."""
     png = _mais_recente(pasta)
     if png is None or not empresa_id:
+        if empresa_id:
+            log.warning("Simulação %s terminou sem print", simulacao_id)
         descartar(pasta)
         return None
     caminho = f"{empresa_id}/{simulacao_id}.png"

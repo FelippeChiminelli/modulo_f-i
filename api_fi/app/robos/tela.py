@@ -1,5 +1,7 @@
 """Utilidades de tela compartilhadas pelos robôs dos bancos."""
 
+import base64
+import logging
 import re
 import time
 from datetime import datetime
@@ -8,6 +10,8 @@ from typing import Callable
 
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Locator, Page
+
+log = logging.getLogger(__name__)
 
 TAMANHO_MAXIMO_AVISO = 500
 
@@ -68,8 +72,23 @@ def salvar_captura(pagina: Page, pasta: Path | None, prefixo: str) -> None:
     pasta.mkdir(parents=True, exist_ok=True)
     nome = f"{prefixo}-{datetime.now():%Y%m%d-%H%M%S}"
     try:
-        pagina.screenshot(path=pasta / f"{nome}.png", full_page=True)
+        # A página inteira espera as fontes carregarem; pelo túnel da loja isso estoura e o print se perde.
+        (pasta / f"{nome}.png").write_bytes(_png_da_tela(pagina))
+    except ErroPlaywright:
+        log.warning("Print da tela %s não saiu", prefixo, exc_info=True)
+        return
+    try:
         # O HTML mostra os seletores reais da tela, para ajustar o robô quando o portal muda.
         (pasta / f"{nome}.html").write_text(pagina.content(), encoding="utf-8")
     except ErroPlaywright:
-        pass
+        log.info("HTML da tela %s não saiu", prefixo)
+
+
+def _png_da_tela(pagina: Page) -> bytes:
+    """A área visível. O atalho do navegador não espera as fontes; o print comum é o reserva."""
+    try:
+        sessao = pagina.context.new_cdp_session(pagina)
+        resultado = sessao.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False})
+        return base64.b64decode(resultado["data"])
+    except ErroPlaywright:
+        return pagina.screenshot(full_page=False, timeout=8_000, animations="disabled")
