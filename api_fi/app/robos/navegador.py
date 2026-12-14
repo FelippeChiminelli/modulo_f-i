@@ -7,6 +7,7 @@ um navegador por thread.
 """
 
 import logging
+import os
 import re
 import threading
 from contextlib import contextmanager
@@ -108,6 +109,8 @@ def _navegador(visivel: bool, canal: str | None) -> _Aberto:
     if aberto and aberto.modo == (visivel, canal) and aberto.navegador.is_connected():
         return aberto
     fechar_navegador()
+    # Sem isto, o print da tela espera as fontes. Pelo túnel da loja elas não carregam e o arquivo não sai.
+    os.environ["PW_TEST_SCREENSHOT_NO_FONTS_READY"] = "1"
     playwright = sync_playwright().start()
     try:
         navegador = playwright.chromium.launch(
