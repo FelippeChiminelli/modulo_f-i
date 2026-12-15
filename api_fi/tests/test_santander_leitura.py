@@ -75,3 +75,10 @@ def test_zeros_que_a_mascara_engoliu():
 def test_sem_parcela_avisa():
     with pytest.raises(ErroRobo):
         ler_ofertas("Simulação sem números")
+
+
+def test_sem_oferta_e_recusa():
+    resultado = ler_ofertas("Simulação Não encontramos ofertas Saiba mais")
+
+    assert resultado.status == "reprovado"
+    assert "Não encontramos ofertas" in (resultado.mensagem or "")

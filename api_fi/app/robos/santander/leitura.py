@@ -10,7 +10,10 @@ _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _TOTAL = re.compile(r"Total\s+(\d+)\s*x\s*de", re.IGNORECASE)
 _MARCA = re.compile(r"Marca\s+([A-Za-zÀ-ú]+)")
 _MODELO = re.compile(r"Modelo\s+(.+?)\s+Diferencial", re.IGNORECASE)
-_RECUSA = re.compile(r"n[ãa]o aprov|recusad|negad|sem oferta", re.IGNORECASE)
+_RECUSA = re.compile(
+    r"n[ãa]o aprov|recusad|negad|sem oferta|n[ãa]o encontramos ofertas",
+    re.IGNORECASE,
+)
 _TARIFAS = (
     ("Tarifa de cadastro", r"Tarifa de cadastro\s+R\$\s*([\d.]+,\d{2})"),
     ("Registro de contrato", r"Registro de contrato\s+R\$\s*([\d.]+,\d{2})"),

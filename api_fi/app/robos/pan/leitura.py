@@ -12,7 +12,10 @@ _PARCELA = re.compile(
 )
 _REAIS = re.compile(r"R\$\s*([\d.]+)(?:,(\d{1,2}))?")
 _MODELO = re.compile(r"([A-Z]{2,}(?:\s+\S+){1,14}?)\s+(20\d{2})\s+-\s+R\$")
-_RECUSA = re.compile(r"reprovad|recusad|negad|n[ãa]o aprov|n[ãa]o conseguimos aprovar|sem oferta", re.IGNORECASE)
+_RECUSA = re.compile(
+    r"reprovad|recusad|negad|n[ãa]o aprov|n[ãa]o conseguimos aprovar|sem oferta|n[ãa]o eleg[ií]vel",
+    re.IGNORECASE,
+)
 _SITUACAO = {"aprovado": "aprovado", "avaliar": "avaliar", "reprovado": "desconhecida"}
 
 

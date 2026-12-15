@@ -112,7 +112,9 @@ def _abrir_financiamento(pagina: Page) -> None:
 
 
 def _ler_tela_de_ofertas(pagina: Page, pedido: PedidoSimulacao, veiculo: str | None) -> ResultadoSimulacao:
-    pagina.get_by_text(re.compile(r"\d+x de R\$", re.IGNORECASE)).first.wait_for(timeout=ESPERA_PARCELAS_MS)
+    recusa = _esperar_parcelas(pagina)
+    if recusa:
+        return recusa
     _fechar_geolocalizacao(pagina)
     if pedido.entrada:
         preencher_entrada(pagina, pedido.entrada)
@@ -124,6 +126,19 @@ def _ler_tela_de_ofertas(pagina: Page, pedido: PedidoSimulacao, veiculo: str | N
     if resultado.valor_veiculo is None:
         resultado.valor_veiculo = _valor_do_campo(pagina, "purchaseValue")
     return resultado
+
+
+def _esperar_parcelas(pagina: Page) -> ResultadoSimulacao | None:
+    """None quando as parcelas apareceram. Sem oferta é recusa, não portal parado."""
+    parcelas = pagina.get_by_text(re.compile(r"\d+x de R\$", re.IGNORECASE))
+    sem_oferta = pagina.get_by_text(re.compile(r"n[ãa]o encontramos ofertas", re.IGNORECASE))
+    try:
+        parcelas.or_(sem_oferta).first.wait_for(timeout=ESPERA_PARCELAS_MS)
+    except TempoEsgotado as erro:
+        raise PortalIndisponivel("O Santander não mostrou as parcelas") from erro
+    if sem_oferta.first.is_visible():
+        return ResultadoSimulacao(status="reprovado", mensagem="Não encontramos ofertas.")
+    return None
 
 
 def _abrir_taxas(pagina: Page) -> None:

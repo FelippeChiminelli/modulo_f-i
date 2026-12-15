@@ -41,7 +41,15 @@ class CampoFalso:
                 self.caracteres += tecla
 
 
-def test_placa_digitada_completa():
+def test_nome_recupera_letra_perdida():
+    from app.robos.carbank.formulario import _digitar_livre
+
+    campo = CampoFalso(perde=(2,))
+
+    _digitar_livre(campo, "Ana Luz", "Nome")
+
+    assert campo.input_value() == "Ana Luz"
+    assert campo.tabs == 1
     campo = CampoFalso()
 
     digitar_texto(campo, "QIF2G38", "Placa")

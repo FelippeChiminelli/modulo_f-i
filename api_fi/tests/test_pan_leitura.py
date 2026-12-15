@@ -45,6 +45,13 @@ def test_janela_de_proposta_recusada():
     assert resultado.mensagem == texto
 
 
+def test_cliente_nao_elegivel_e_recusa():
+    resultado = ler_ofertas("Cliente não elegível")
+
+    assert resultado.status == "reprovado"
+    assert resultado.mensagem == "Cliente não elegível"
+
+
 def test_sem_parcela_e_sem_recusa_falha():
     with pytest.raises(ErroRobo):
         ler_ofertas("Comparador de ofertas ainda vazio")

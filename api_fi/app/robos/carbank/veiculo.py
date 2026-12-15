@@ -19,7 +19,7 @@ ESPERA_VERSOES_MS = 15_000
 def buscar_placa(pagina: Page, placa: str) -> list[str]:
     """Devolve as descrições Molicar da placa, que apontam as versões possíveis do veículo."""
     with pagina.expect_response(lambda r: s.API_PLACA in r.url) as resposta:
-        digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
+        digitar_texto(pagina.locator(f"{s.PLACA} >> visible=true").first, placa, "Placa")
     corpo = _json(resposta.value)
     descricoes = [d for d in corpo.get("ListaDescricaoMolicar") or [] if d]
     if resposta.value.status >= 400 or not descricoes:
@@ -31,7 +31,7 @@ def buscar_placa(pagina: Page, placa: str) -> list[str]:
 
 
 def escolher_versao(pagina: Page, versao: str | None, descricoes: list[str]) -> None:
-    pagina.locator(s.VERSAO_ABRIR).click()
+    pagina.locator(f"{s.VERSAO_ABRIR} >> visible=true").first.click()
     opcoes = pagina.locator(s.VERSAO_OPCAO)
     opcoes.first.wait_for(state="visible", timeout=ESPERA_VERSOES_MS)
     textos = [" ".join(t.split()) for t in opcoes.all_inner_texts()]
@@ -66,7 +66,7 @@ def _garantir_modelo(pagina: Page, descricao: str) -> None:
         return
     except ErroPlaywright:
         pass
-    pagina.locator(s.MODELO_ABRIR).click()
+    pagina.locator(f"{s.MODELO_ABRIR} >> visible=true").first.click()
     opcoes = pagina.locator(s.MODELO_OPCAO)
     opcoes.first.wait_for(state="visible", timeout=ESPERA_VERSOES_MS)
     alvo = modelo_da_descricao([" ".join(t.split()) for t in opcoes.all_inner_texts()], descricao)

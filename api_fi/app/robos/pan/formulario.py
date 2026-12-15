@@ -27,7 +27,9 @@ ESPERA_PRAZOS_MS = 5_000
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     _configurar_agente(pagina)
-    _informar_cliente(pagina, pedido)
+    recusa = _informar_cliente(pagina, pedido)
+    if recusa:
+        return recusa
     _informar_veiculo(pagina, pedido)
     return _simular(pagina, pedido.valor_veiculo)
 
@@ -61,15 +63,12 @@ def _escolher_primeira(pagina: Page, campo_id: str, opcao_id: str, nome: str) ->
     raise PortalIndisponivel(f"Não foi possível escolher o primeiro {nome}")
 
 
-def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
+def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     cpf = pagina.locator(s.CPF)
     digitar_texto(cpf, pedido.cpf, "CPF", forcar_clique=True)
     cpf.press("Enter")
-    # A consulta do CPF pelo túnel da loja passa de 20 s; lentidão do portal volta para a fila uma vez.
-    try:
-        pagina.wait_for_url(s.URL_COMPARADOR, timeout=ESPERA_COMPARADOR_MS)
-    except TempoEsgotado as erro:
-        raise PortalIndisponivel("O Pan não abriu o comparador depois do CPF") from erro
+    if not _esperar_comparador(pagina):
+        return "Cliente não elegível."
     try:
         pagina.get_by_text("Comparador de ofertas").wait_for(timeout=ESPERA_COMPARADOR_MS)
     except TempoEsgotado as erro:
@@ -79,6 +78,23 @@ def _informar_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
         raise ErroRobo(o.falta_do_cliente("O Pan", "o celular com DDD"))
     digitar_texto(pagina.locator(s.CELULAR), digitos_telefone(pedido.telefone), "Celular", forcar_clique=True)
     _preencher_nascimento(pagina, pedido.data_nascimento or "")
+    return None
+
+
+def _esperar_comparador(pagina: Page) -> bool:
+    """False quando o Pan recusa o cliente no CPF. Esgotado o tempo, o portal não abriu."""
+    aviso = pagina.get_by_text(re.compile(r"cliente n[ãa]o eleg[ií]vel", re.IGNORECASE))
+    limite = time.monotonic() + ESPERA_COMPARADOR_MS / 1000
+    while time.monotonic() < limite:
+        if "comparador" in pagina.url:
+            return True
+        try:
+            if aviso.first.is_visible():
+                return False
+        except ErroPlaywright:
+            pass
+        pagina.wait_for_timeout(400)
+    raise PortalIndisponivel("O Pan não abriu o comparador depois do CPF")
 
 
 def _preencher_nascimento(pagina: Page, nascimento: str) -> None:

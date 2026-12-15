@@ -13,7 +13,7 @@ from app.robos.datas import digitos_nascimento
 from app.robos.json_portal import json_da_resposta as _json
 from app.robos.json_portal import mensagem_da_api as _mensagem_api
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
-from app.robos.teclado import digitar_moeda, digitar_texto, limpar_campo
+from app.robos.teclado import digitar_moeda, digitar_texto, limpar_campo, pressionar_tecla
 from app.robos.valores import celular_nacional
 
 ESPERA_CALCULO_MS = 90_000
@@ -40,39 +40,50 @@ def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any
     _ligar_pre_analise(pagina)
     _preencher_cliente(pagina, pedido)
     descricoes = buscar_placa(pagina, pedido.placa)
-    digitar_texto(pagina.locator(s.QUILOMETRAGEM), str(pedido.quilometragem), "Quilometragem")
+    digitar_texto(_campo(pagina, s.QUILOMETRAGEM), str(pedido.quilometragem), "Quilometragem")
     escolher_versao(pagina, pedido.versao, descricoes)
-    digitar_moeda(pagina.locator(s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
+    digitar_moeda(_campo(pagina, s.VALOR_VEICULO), pedido.valor_veiculo, "Valor do veículo")
     if pedido.entrada is not None:
-        digitar_moeda(pagina.locator(s.VALOR_ENTRADA), pedido.entrada, "Entrada")
+        digitar_moeda(_campo(pagina, s.VALOR_ENTRADA), pedido.entrada, "Entrada")
     _conferir_erros(pagina)
     return _calcular(pagina)
 
 
 def _ligar_pre_analise(pagina: Page) -> None:
-    # Em algumas lojas o simulador mostra o #flagPreAnalise duas vezes, e a cópia some após o 1º clique.
-    pendentes = pagina.locator(f"{s.PRE_ANALISE}:not(:checked)")
+    """O simulador duplica o interruptor; a cópia oculta some depois do clique e a tela recarrega."""
+    visivel = f"{s.PRE_ANALISE} >> visible=true"
+    pagina.locator(visivel).first.wait_for(state="visible", timeout=20_000)
     for _ in range(2):
+        pendentes = pagina.locator(f"{s.PRE_ANALISE}:not(:checked) >> visible=true")
         if pendentes.count() == 0:
-            return
-        pendentes.first.click(force=True)
+            break
+        pendentes.first.click()
         pagina.wait_for_timeout(300)
+    _campo(pagina, s.NOME)
 
 
 def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
-    _digitar_livre(pagina.locator(s.NOME), pedido.nome or "", "Nome")
-    _digitar_livre(pagina.locator(s.EMAIL), pedido.email or "", "E-mail")
-    digitar_texto(pagina.locator(s.CPF), pedido.cpf, "CPF")
-    digitar_texto(pagina.locator(s.NASCIMENTO), digitos_nascimento(pedido.data_nascimento or ""), "Data de nascimento")
-    digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
+    _digitar_livre(_campo(pagina, s.NOME), pedido.nome or "", "Nome")
+    _digitar_livre(_campo(pagina, s.EMAIL), pedido.email or "", "E-mail")
+    digitar_texto(_campo(pagina, s.CPF), pedido.cpf, "CPF")
+    digitar_texto(_campo(pagina, s.NASCIMENTO), digitos_nascimento(pedido.data_nascimento or ""), "Data de nascimento")
+    digitar_texto(_campo(pagina, s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
+
+
+def _campo(pagina: Page, seletor: str):
+    """A cópia oculta do mesmo id não recebe o clique."""
+    campo = pagina.locator(f"{seletor} >> visible=true").first
+    campo.wait_for(state="visible", timeout=20_000)
+    return campo
 
 
 def _digitar_livre(campo, texto: str, nome: str) -> None:
-    """Nome e e-mail podem ter acento: a digitação por texto aceita qualquer caractere."""
+    """Nome e e-mail podem ter acento. Cada tecla espera o campo mudar; senão o servidor perde uma."""
     esperado = " ".join(texto.split())
     for _ in range(2):
         limpar_campo(campo)
-        campo.press_sequentially(esperado, delay=30)
+        for caractere in esperado:
+            pressionar_tecla(campo, caractere)
         if campo.input_value().strip().casefold() == esperado.casefold():
             campo.press("Tab")
             return
