@@ -13,7 +13,12 @@ from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.santander import seletores as s
 from app.robos.datas import digitos_nascimento
-from app.robos.santander.leitura import nome_do_veiculo
+from app.robos.santander.leitura import (
+    abaixo_do_minimo,
+    entrada_na_faixa,
+    minimo_no_texto,
+    nome_do_veiculo,
+)
 from app.robos.santander.veiculo import confirmar_veiculo
 from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
 from app.robos.valores import digitos_centavos, formatar_reais
@@ -70,19 +75,29 @@ def _nascimento_ja_conhecido(pagina: Page, digitos: str) -> bool:
     return bool(re.fullmatch(r"x{2}/x{2}/x{2}\d{2}", atual)) and atual[-2:] == digitos[-2:]
 
 
-def preencher_entrada(pagina: Page, entrada: Decimal) -> None:
+def preencher_entrada(pagina: Page, entrada: Decimal) -> Decimal:
     """Digita a entrada no campo em reais, depois que o aviso de localização fecha.
 
     A barra ao lado tem o valor do veículo como máximo. Os centavos (4000000)
-    passam desse máximo e o Santander recusa.
+    passam desse máximo e o Santander recusa. O aviso de entrada mínima aparece
+    no primeiro dígito; se o valor pedido ficar abaixo, usa o mínimo da tela.
     """
     _dispensar_localizacao(pagina)
+    minima = minimo_no_texto(pagina.locator("body").inner_text())
+    alvo = entrada_na_faixa(entrada, minima)
     antes = _parcela_visivel(pagina)
-    _digitar_ate_o_valor(_campo_entrada(pagina), entrada)
+    _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
     aviso = _aviso_de_entrada(pagina)
+    if aviso and abaixo_do_minimo(aviso):
+        minima = minimo_no_texto(pagina.locator("body").inner_text()) or minima
+        if minima is not None and minima != alvo:
+            alvo = minima
+            _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
+            aviso = _aviso_de_entrada(pagina)
     if aviso:
         raise ErroRobo(aviso)
     _esperar_recalculo(pagina, antes)
+    return alvo
 
 
 def _dispensar_localizacao(pagina: Page) -> None:
@@ -107,7 +122,7 @@ def _digitar_ate_o_valor(campo, valor: Decimal) -> None:
             campo.press("Tab")
             return
         aviso = _aviso_de_entrada(campo.page)
-        if aviso:
+        if aviso and not abaixo_do_minimo(aviso):
             raise ErroRobo(aviso)
     raise PortalIndisponivel(f"Entrada ficou '{campo.input_value()}', esperado '{formatar_reais(valor)}'")
 

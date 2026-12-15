@@ -21,6 +21,7 @@ from app.robos.modelos import (
     PedidoSimulacao,
     PortalIndisponivel,
     ResultadoSimulacao,
+    exigir_internet_da_loja,
 )
 from app.robos.pan import seletores as s
 from app.robos.pan.formulario import preencher_e_simular
@@ -49,6 +50,7 @@ def simular(
         raise ErroRobo(o.falta_do_cliente("O Pan", "a data de nascimento"))
     if not pedido.telefone:
         raise ErroRobo(o.falta_do_cliente("O Pan", "o celular com DDD"))
+    exigir_internet_da_loja(proxy_socks, "Pan")
     # Sem bloquear, sem cache próprio e sem reaproveitar sessão: o Akamai do Pan desconfia de navegador incompleto.
     with abrir_pagina(
         proxy_socks,

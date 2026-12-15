@@ -118,11 +118,10 @@ def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
     pagina.locator(s.VALOR_VEICULO).wait_for(state="visible")
     antes = respostas.contar(s.API_SIMULACAO)
     limite = time.monotonic() + ESPERA_SIMULACAO_S
-    cliques = 0
     proximo_clique = 0.0
     while time.monotonic() < limite:
         simulacao = respostas.ultima(s.API_SIMULACAO, antes)
-        no_valor = segue_no_valor(pagina.url, _pediu_dados_da_proposta(pagina))
+        no_valor = segue_no_valor(pagina.url, _pediu_dados_da_proposta(pagina), _no_passo_do_valor(pagina))
         if simulacao_ja_pronta(simulacao is not None, _visivel(pagina.locator(s.ENTRADA)), no_valor):
             return simulacao
         if respostas.recusa():
@@ -132,12 +131,8 @@ def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
             falha = ErroRobo("O Omni não concluiu a análise deste cliente.")
             falha.mensagem_banco = pendente
             raise falha
-        if cliques < 3 and time.monotonic() >= proximo_clique and no_valor and simulacao is None:
-            try:
-                _botao(pagina, s.BOTAO_CONTINUAR).click(timeout=8_000)
-            except ErroPlaywright:
-                pass
-            cliques += 1
+        if time.monotonic() >= proximo_clique and no_valor and simulacao is None:
+            _clicar_continuar(pagina)
             proximo_clique = time.monotonic() + 8
         pagina.wait_for_timeout(500)
     simulacao = respostas.ultima(s.API_SIMULACAO, antes)
@@ -146,9 +141,29 @@ def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
     raise PortalIndisponivel("O Omni não passou da análise do veículo.")
 
 
-def segue_no_valor(url: str, pediu_dados_da_proposta: bool) -> bool:
+def segue_no_valor(url: str, pediu_dados_da_proposta: bool, no_passo_do_valor: bool = False) -> bool:
     """Continuar só na etapa do valor. O passo da proposta, com a classe profissional, não é clicado."""
-    return s.URL_VALOR in url and not pediu_dados_da_proposta
+    return (s.URL_VALOR in url or no_passo_do_valor) and not pediu_dados_da_proposta
+
+
+def _no_passo_do_valor(pagina: Page) -> bool:
+    try:
+        return pagina.get_by_text("Informe o valor de venda").first.is_visible()
+    except ErroPlaywright:
+        return False
+
+
+def _clicar_continuar(pagina: Page) -> None:
+    botao = _botao(pagina, s.BOTAO_CONTINUAR)
+    if not _visivel(botao):
+        return
+    try:
+        botao.click(timeout=5_000)
+    except ErroPlaywright:
+        try:
+            botao.click(timeout=3_000, force=True)
+        except ErroPlaywright:
+            pass
 
 
 def simulacao_ja_pronta(tem_resposta: bool, entrada_visivel: bool, no_valor: bool) -> bool:

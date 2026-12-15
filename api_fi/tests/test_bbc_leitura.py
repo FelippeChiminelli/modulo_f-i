@@ -100,6 +100,13 @@ def test_cliente_negado_na_pre_analise_vira_reprovado():
     assert "negado" in resultado.mensagem
 
 
+def test_sem_oferta_para_o_cliente_e_recusa():
+    resultado = ler_simulacao({"aviso": "Neste momento, não existem ofertas para este cliente."})
+
+    assert resultado.status == "reprovado"
+    assert "não existem ofertas" in resultado.mensagem
+
+
 def test_outro_aviso_no_cliente_e_erro_com_a_mensagem_do_banco():
     with pytest.raises(ErroRobo) as erro:
         ler_simulacao({"aviso": "CPF inválido."})

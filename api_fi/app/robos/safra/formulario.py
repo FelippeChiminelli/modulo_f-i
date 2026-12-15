@@ -8,7 +8,7 @@ from app.robos import orientacao as o
 from app.robos.json_portal import json_da_resposta, mensagem_da_api
 from app.robos.modelos import CadastroLoja, ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra import seletores as s
-from app.robos.safra.versao import escolher_versao, indice_mais_proximo
+from app.robos.safra.versao import escolher_versao, indice_mais_proximo, versao_para_escolher
 from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
 
@@ -69,10 +69,10 @@ def _buscar_placa(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
         falha = ErroRobo(o.placa_nao_encontrada("O Safra"))
         falha.mensagem_banco = mensagem_da_api(opcoes) if isinstance(opcoes, dict) else None
         raise falha
+    textos = [" ".join(str(item.get("descricao") or "").split()) for item in opcoes]
+    escolhida = escolher_versao(pagina, versao_para_escolher(pedido.versao, textos))
     if len(opcoes) == 1:
         return opcoes[0]
-    textos = [" ".join(str(item.get("descricao") or "").split()) for item in opcoes]
-    escolhida = escolher_versao(pagina, pedido.versao)
     return opcoes[indice_mais_proximo(textos, escolhida)]
 
 
@@ -107,8 +107,23 @@ def _garantir_agente(pagina: Page) -> None:
     opcoes.nth(indice).click()
 
 
+def _exigir_versao_marcada(pagina: Page) -> None:
+    """Sem versão o Safra não chama o Farol e a espera de 2 minutos virava instabilidade."""
+    campo = pagina.locator("#versao")
+    if campo.count() == 0:
+        return
+    texto = " ".join(campo.inner_text().split()).casefold()
+    if "selecione" not in texto:
+        return
+    raise ErroRobo(
+        "O Safra deixou a versão do veículo em branco e não simulou. "
+        "Escolha a versão quando o Aucta pedir e simule de novo."
+    )
+
+
 def _simular(pagina: Page) -> dict[str, Any]:
     _garantir_agente(pagina)
+    _exigir_versao_marcada(pagina)
 
     def fim(resposta) -> bool:
         return s.API_FAROL in resposta.url or (s.API_SALVAR in resposta.url and resposta.status >= 400)

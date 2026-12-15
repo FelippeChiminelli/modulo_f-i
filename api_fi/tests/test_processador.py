@@ -148,6 +148,16 @@ def test_login_recusado_invalida_a_credencial(monkeypatch, chamadas):
     assert chamadas["finalizar"][0][0::3] == ("erro", "credencial")
 
 
+def test_pan_e_bbc_sem_tunel_nao_seguem_para_o_site():
+    from app.robos.modelos import exigir_internet_da_loja
+
+    with pytest.raises(ComputadorDesconectado, match="Pan"):
+        exigir_internet_da_loja(None, "Pan")
+    with pytest.raises(ComputadorDesconectado, match="BBC"):
+        exigir_internet_da_loja("", "BBC")
+    exigir_internet_da_loja("127.0.0.1:20000", "Pan")
+
+
 def test_pan_sem_tunel_avisa_computador_desconectado(monkeypatch, chamadas):
     def robo(*args):
         raise ComputadorDesconectado("O Pan recusou o acesso pela internet do servidor.")

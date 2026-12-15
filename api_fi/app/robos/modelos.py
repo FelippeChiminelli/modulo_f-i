@@ -111,6 +111,17 @@ class ComputadorDesconectado(ErroRobo):
     """O banco recusou o IP do servidor; a simulação precisa sair pelo computador da loja."""
 
 
+def exigir_internet_da_loja(proxy_socks: str | None, banco: str) -> None:
+    """Pan (Akamai) e BBC (Cloudflare) recusam o IP do servidor antes do login.
+    Sem o túnel da loja, nem abrimos o site: a tentativa só repete a trava."""
+    if proxy_socks:
+        return
+    raise ComputadorDesconectado(
+        f"O {banco} bloqueia o acesso pela internet do servidor. "
+        "Deixe o computador da loja conectado ao Aucta Agente e simule de novo."
+    )
+
+
 class VersaoAmbigua(ErroRobo):
     """A placa trouxe mais de uma versão; o vendedor precisa escolher."""
 

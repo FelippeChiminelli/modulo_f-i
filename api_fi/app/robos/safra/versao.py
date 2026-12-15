@@ -13,6 +13,14 @@ ESPERA_OPCOES_MS = 30_000
 REABRIR_A_CADA_S = 4
 
 
+def versao_para_escolher(pedida: str | None, descricoes: list[str]) -> str | None:
+    """O que o vendedor já escolheu. Um item só na API vira dica, mas a lista da tela ainda abre:
+    devolver um veículo não marca o campo, e o SIMULAR não dispara o Farol."""
+    if pedida:
+        return pedida
+    return descricoes[0] if len(descricoes) == 1 else None
+
+
 def escolher_versao(pagina: Page, versao: str | None) -> str:
     """A lista é carregada depois da resposta da placa: aberta cedo, vem vazia ("No items found").
     Uma versão só, ou a que o vendedor já escolheu, é clicada. Várias sem escolha única: pergunta."""
@@ -54,18 +62,22 @@ def indice_escolhido(vistas: list[str], versao: str | None) -> int | None:
     reais = [i for i, texto in enumerate(vistas) if _real(texto)]
     if not reais:
         return None
-    if not versao:
-        return reais[0] if len({vistas[i] for i in reais}) == 1 else None
-    indice = indice_na_lista(vistas, versao)
-    if indice is not None and _real(vistas[indice]):
-        return indice
-    procurada = " ".join(versao.split()).casefold()
-    contidas = [
-        i for i in reais
-        if procurada in " ".join(vistas[i].split()).casefold()
-        or " ".join(vistas[i].split()).casefold() in procurada
-    ]
-    return contidas[0] if len(contidas) == 1 else None
+    if versao:
+        indice = indice_na_lista(vistas, versao)
+        if indice is not None and _real(vistas[indice]):
+            return indice
+        procurada = " ".join(versao.split()).casefold()
+        contidas = [
+            i for i in reais
+            if procurada in " ".join(vistas[i].split()).casefold()
+            or " ".join(vistas[i].split()).casefold() in procurada
+        ]
+        if len(contidas) == 1:
+            return contidas[0]
+    distintas = list(dict.fromkeys(vistas[i] for i in reais))
+    if len(distintas) == 1:
+        return next(i for i in reais if vistas[i] == distintas[0])
+    return None
 
 
 def indice_mais_proximo(descricoes: list[str], escolhida: str) -> int:

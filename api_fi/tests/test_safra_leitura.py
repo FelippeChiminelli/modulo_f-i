@@ -7,7 +7,14 @@ from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra.formulario import indice_do_agente, validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
 from app.robos.safra.robo import _falha_do_portal, frase_login_recusado
-from app.robos.safra.versao import indice_escolhido, indice_mais_proximo, indice_na_lista, opcoes_reais, sem_espacos
+from app.robos.safra.versao import (
+    indice_escolhido,
+    indice_mais_proximo,
+    indice_na_lista,
+    opcoes_reais,
+    sem_espacos,
+    versao_para_escolher,
+)
 
 CONDICOES_60 = [
     {"farol": 1, "entradaMinima": 0.0, "entradaMaxima": 53159.99},
@@ -143,6 +150,17 @@ def test_versao_da_api_abreviada_acha_a_unica_parecida_na_lista():
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V A4P COM AG") == 3
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V AT64P BAS AG") == 0
     assert indice_na_lista(lista, "LT 1.0 TB 12V A4P COM AG") is None
+
+
+def test_um_veiculo_na_api_ainda_abre_a_lista_com_essa_dica():
+    assert versao_para_escolher(None, ["CIVIC LXS 1.8"]) == "CIVIC LXS 1.8"
+    assert versao_para_escolher("COM AG", ["CIVIC LXS 1.8"]) == "COM AG"
+    assert versao_para_escolher(None, ["BAS", "COM"]) is None
+
+
+def test_lista_com_uma_versao_e_clicada_mesmo_sem_bater_com_a_dica():
+    assert indice_escolhido(["Selecione...", "CIVIC LXS FLEX"], "CIVIC LXS 1.8") == 1
+    assert indice_escolhido(["No items found", "CIVIC LXS FLEX", "CIVIC LXS FLEX"], None) == 1
 
 
 def test_versao_com_grafia_diferente_pede_escolha_e_a_escolhida_entra():

@@ -14,12 +14,29 @@ _RECUSA = re.compile(
     r"n[ãa]o aprov|recusad|negad|sem oferta|n[ãa]o encontramos ofertas",
     re.IGNORECASE,
 )
+_ABAIXO_MINIMO = re.compile(r"menor que a entrada m[ií]nima", re.IGNORECASE)
 _TARIFAS = (
     ("Tarifa de cadastro", r"Tarifa de cadastro\s+R\$\s*([\d.]+,\d{2})"),
     ("Registro de contrato", r"Registro de contrato\s+R\$\s*([\d.]+,\d{2})"),
     ("Tarifa de avaliação do bem", r"Tarifa de avalia[çc][ãa]o do bem\s+R\$\s*([\d.]+,\d{2})"),
     ("IOF", r"IOF\s+R\$\s*([\d.]+,\d{2})"),
 )
+
+
+def abaixo_do_minimo(aviso: str | None) -> bool:
+    """O Santander mostra esse aviso assim que o primeiro dígito entra, antes do valor completo."""
+    return bool(aviso and _ABAIXO_MINIMO.search(aviso))
+
+
+def entrada_na_faixa(pedida: Decimal, minima: Decimal | None) -> Decimal:
+    """Abaixo do mínimo do banco, a simulação abre com esse mínimo."""
+    if minima is not None and pedida < minima:
+        return minima
+    return pedida
+
+
+def minimo_no_texto(texto: str) -> Decimal | None:
+    return _primeiro_rotulo(" ".join(texto.split()), "Valor mínimo:")
 
 
 def nome_do_veiculo(texto: str) -> str | None:

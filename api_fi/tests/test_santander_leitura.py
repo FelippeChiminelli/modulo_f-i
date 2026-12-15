@@ -4,7 +4,13 @@ import pytest
 
 from app.robos.modelos import ErroRobo
 from app.robos.datas import digitos_nascimento
-from app.robos.santander.leitura import ler_ofertas, nome_do_veiculo
+from app.robos.santander.leitura import (
+    abaixo_do_minimo,
+    entrada_na_faixa,
+    ler_ofertas,
+    minimo_no_texto,
+    nome_do_veiculo,
+)
 from app.robos.valores import zeros_faltantes
 
 VEICULO = (
@@ -75,6 +81,16 @@ def test_zeros_que_a_mascara_engoliu():
 def test_sem_parcela_avisa():
     with pytest.raises(ErroRobo):
         ler_ofertas("Simulação sem números")
+
+
+def test_entrada_abaixo_do_minimo_abre_no_minimo():
+    texto = "Valor mínimo: R$ 9.897,00 Entrada R$ 0,01"
+
+    assert minimo_no_texto(texto) == Decimal("9897.00")
+    assert entrada_na_faixa(Decimal("1000"), Decimal("9897")) == Decimal("9897")
+    assert entrada_na_faixa(Decimal("10000"), Decimal("9897")) == Decimal("10000")
+    assert abaixo_do_minimo("Valor menor que a entrada mínima permitida") is True
+    assert abaixo_do_minimo("Valor acima do permitido") is False
 
 
 def test_sem_oferta_e_recusa():

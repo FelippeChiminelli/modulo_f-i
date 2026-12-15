@@ -21,7 +21,7 @@ from app.robos.santander.leitura import ler_ofertas
 from app.robos.santander.loja import escolher_loja
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
-from app.robos.valores import ler_reais
+from app.robos.valores import formatar_reais, ler_reais
 
 ESPERA_LOGIN_MS = 40_000
 VIEWPORT = {"width": 1440, "height": 1200}
@@ -116,13 +116,20 @@ def _ler_tela_de_ofertas(pagina: Page, pedido: PedidoSimulacao, veiculo: str | N
     if recusa:
         return recusa
     _fechar_geolocalizacao(pagina)
+    entrada_usada = pedido.entrada
     if pedido.entrada:
-        preencher_entrada(pagina, pedido.entrada)
+        entrada_usada = preencher_entrada(pagina, pedido.entrada)
         _fechar_geolocalizacao(pagina)
         pagina.get_by_text(re.compile(r"\d+x de R\$", re.IGNORECASE)).first.wait_for(timeout=ESPERA_PARCELAS_MS)
     _abrir_taxas(pagina)
     _fechar_geolocalizacao(pagina)
     resultado = ler_ofertas(pagina.locator("body").inner_text(), veiculo, _vencimento(pagina))
+    if pedido.entrada and entrada_usada != pedido.entrada:
+        nota = (
+            f"A entrada de {formatar_reais(pedido.entrada)} ficou abaixo do mínimo do Santander; "
+            f"a simulação usou {formatar_reais(entrada_usada)}."
+        )
+        resultado.mensagem = f"{nota} {resultado.mensagem}".strip() if resultado.mensagem else nota
     if resultado.valor_veiculo is None:
         resultado.valor_veiculo = _valor_do_campo(pagina, "purchaseValue")
     return resultado

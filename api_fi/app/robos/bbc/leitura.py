@@ -8,7 +8,10 @@ from app.robos import orientacao as o
 from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.valores import formatar_reais
 
-_RECUSA = re.compile(r"recusad|reprovad|negad|n[ãa]o aprovad|n[ãa]o (?:é|e) poss[íi]vel|restri", re.IGNORECASE)
+_RECUSA = re.compile(
+    r"recusad|reprovad|negad|n[ãa]o aprovad|n[ãa]o (?:é|e) poss[íi]vel|restri|n[ãa]o existem ofertas",
+    re.IGNORECASE,
+)
 # Seguro e assistência entram como seguro; o resto das "customizations" são tarifas.
 _PRODUTO_DE_SEGURO = re.compile(r"seguro|assist", re.IGNORECASE)
 

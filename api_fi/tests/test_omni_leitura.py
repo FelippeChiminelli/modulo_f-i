@@ -79,6 +79,7 @@ def test_sem_parcelas_gera_erro():
 def test_post_de_simulacao_entra_mesmo_fora_de_details():
     assert api_escutada("https://omni/api/simulation/calculate", "POST") == "/simulation/details"
     assert api_escutada("https://omni/api/simulation/details", "POST") == "/simulation/details"
+    assert api_escutada("https://omni/api/simulations", "POST") == "/simulation/details"
     assert api_escutada("https://omni/api/simulation/details", "OPTIONS") is None
     assert api_escutada("https://omni/api/vehicle/plate-decoding", "GET") == "/vehicle/plate-decoding"
 
@@ -97,6 +98,8 @@ def test_proposta_com_simulacao_nao_recebe_outro_continuar():
     assert segue_no_valor("https://omni/valor-veiculo", False) is True
     assert segue_no_valor("https://omni/valor-veiculo", True) is False
     assert segue_no_valor("https://omni/proposta", False) is False
+    assert segue_no_valor("https://omni/outra", False, True) is True
+    assert segue_no_valor("https://omni/valor-veiculo", True, True) is False
     assert simulacao_ja_pronta(True, False, False) is True
     assert simulacao_ja_pronta(True, True, True) is True
     assert simulacao_ja_pronta(True, False, True) is False

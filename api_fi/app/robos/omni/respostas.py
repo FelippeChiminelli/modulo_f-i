@@ -79,7 +79,7 @@ def api_escutada(url: str, metodo: str) -> str | None:
     """POST em /simulation/ (não só /simulation/details) conta como a simulação do veículo."""
     if metodo == "OPTIONS":
         return None
-    if metodo == "POST" and "/simulation/" in url:
+    if metodo == "POST" and "/simul" in url:
         return s.API_SIMULACAO
     return next((api for api in _ESCUTADAS if api in url), None)
 

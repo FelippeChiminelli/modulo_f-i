@@ -10,7 +10,9 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos import sessoes
+from app.robos.datas import digitos_nascimento
 from app.robos.bv import seletores as s
 from app.robos.bv.leitura import (
     com_aviso_do_portal,
@@ -59,7 +61,7 @@ def simular(
     ) as pagina:
         try:
             _entrar(pagina, usuario, senha)
-            _preencher_cliente(pagina, pedido.cpf)
+            _preencher_cliente(pagina, pedido)
             _preencher_veiculo(pagina, pedido)
             return _simular_e_ler(pagina)
         except VersaoAmbigua:
@@ -116,13 +118,29 @@ def _aceitar_cookies(pagina: Page) -> None:
         pass
 
 
-def _preencher_cliente(pagina: Page, cpf: str) -> None:
+def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
     pagina.goto(s.URL_SIMULACAO)
     campo = pagina.locator(s.CPF)
     with pagina.expect_response(lambda r: s.API_PRE_SIMULACAO in r.url):
-        _digitar_e_sair(campo, re.sub(r"\D", "", cpf))
+        _digitar_e_sair(campo, re.sub(r"\D", "", pedido.cpf))
+    _informar_nascimento(pagina, pedido.data_nascimento)
     _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise", erro=PortalIndisponivel)
     _fechar_historico(pagina)
+
+
+def _informar_nascimento(pagina: Page, data: str | None) -> None:
+    """Sem a data, a placa fica bloqueada e o robô esperava a pré-análise do veículo."""
+    campo = pagina.get_by_placeholder("DD/MM/AAAA")
+    if campo.count() == 0:
+        campo = pagina.get_by_role("textbox", name=re.compile(r"data de nascimento", re.IGNORECASE))
+    if campo.count() == 0 or not campo.first.is_visible():
+        return
+    if not data:
+        raise ErroRobo(o.falta_do_cliente("O BV", "a data de nascimento"))
+    digitos = digitos_nascimento(data)
+    if re.sub(r"\D", "", campo.first.input_value() or "") == digitos:
+        return
+    _digitar_e_sair(campo.first, digitos)
 
 
 def _preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:

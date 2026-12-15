@@ -1,9 +1,11 @@
 """Cliente, bem e entrada no BBC. Devolve o JSON da última simulação; não segue para a proposta."""
 
+import re
 import time
 from decimal import Decimal
 from typing import Any
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, Response
 
 from app.robos import orientacao as o
@@ -15,6 +17,8 @@ from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
 
 ESPERA_ETAPA_S = 40
+_SEM_OFERTA = re.compile(r"n[ãa]o existem ofertas", re.IGNORECASE)
+_FRASE_SEM_OFERTA = "Neste momento, não existem ofertas para este cliente."
 # O Avançar dos bens cria o rascunho e calcula as parcelas antes de abrir a tela.
 ESPERA_SIMULACAO_MS = 90_000
 
@@ -57,11 +61,27 @@ def _avancar_cliente(pagina: Page) -> str | None:
     while time.monotonic() < limite:
         if bens.is_visible():
             return None
+        recusa = _recusa_do_cliente(pagina)
+        if recusa:
+            return recusa
         aviso = aviso_visivel(pagina, (s.AVISO,))
         if aviso:
             return aviso
         pagina.wait_for_timeout(500)
+    recusa = _recusa_do_cliente(pagina)
+    if recusa:
+        return recusa
     raise PortalIndisponivel("O BBC não passou da tela do cliente.")
+
+
+def _recusa_do_cliente(pagina: Page) -> str | None:
+    """O diálogo não usa o alerta que o robô lia; a frase na tela já é a recusa."""
+    try:
+        if pagina.get_by_text(_SEM_OFERTA).first.is_visible():
+            return _FRASE_SEM_OFERTA
+    except ErroPlaywright:
+        return None
+    return None
 
 
 def _voltar_aos_bens(pagina: Page, pedido: PedidoSimulacao) -> None:
