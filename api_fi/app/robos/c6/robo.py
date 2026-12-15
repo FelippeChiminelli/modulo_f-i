@@ -10,10 +10,11 @@ from pathlib import Path
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
+from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.c6 import seletores as s
 from app.robos.c6.formulario import preencher_e_simular
-from app.robos.c6.leitura import ler_ofertas
+from app.robos.c6.leitura import frase_celular_em_uso, ler_ofertas
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, fechar_sempre, ja_logado, salvar_captura
@@ -48,9 +49,15 @@ def simular(
             salvar_captura(pagina, pasta_capturas, "c6")
             raise
         except ErroPlaywright as erro:
-            motivo = erro.message.splitlines()[0][:220]
-            falha = PortalIndisponivel(f"O portal do C6 não respondeu como esperado. {motivo}")
-            falha.mensagem_banco = aviso_visivel(pagina, _AVISOS)
+            aviso = aviso_visivel(pagina, _AVISOS)
+            frase = frase_celular_em_uso(aviso)
+            if frase:
+                falha = ErroRobo(o.dados_recusados("O C6", "o celular já foi usado por outro CPF"))
+                falha.mensagem_banco = frase
+            else:
+                motivo = erro.message.splitlines()[0][:220]
+                falha = PortalIndisponivel(f"O portal do C6 não respondeu como esperado. {motivo}")
+                falha.mensagem_banco = aviso
             salvar_captura(pagina, pasta_capturas, "c6")
             raise falha from erro
 

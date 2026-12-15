@@ -9,6 +9,11 @@ from app.robos.valores import ler_percentual, ler_reais
 _REAIS = r"R\$\s*[\d.]+,\d{2}"
 _PARCELA = re.compile(r"(\d+)x de R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _RECUSA = re.compile(r"Proposta n[ãa]o atende requisitos\s*(.*?)\s*(?:AJUSTAR PROPOSTA|VOLTAR PARA O IN[ÍI]CIO|$)", re.IGNORECASE)
+_CELULAR_EM_USO = re.compile(r"celular em uso|celular.{0,60}outro cpf", re.IGNORECASE)
+_FRASE_CELULAR = (
+    "O número de celular inserido já foi utilizado por outro CPF. "
+    "Cadastre outro celular no lead e simule de novo."
+)
 _GRAUS_DO_CIRCULO = Decimal(320)
 _CENTAVOS = Decimal("0.01")
 _SEGUROS = ("Seguro proteção financeira", "Seguro proteção premiada")
@@ -18,6 +23,13 @@ _TARIFAS = (
     ("Registro do contrato", "Registro contrato"),
     ("IOF", r"Imposto \(IOF\)"),
 )
+
+
+def frase_celular_em_uso(texto: str | None) -> str | None:
+    """O diálogo pede para trocar o celular ou continuar. Não é queda do site, e nenhum botão é clicado."""
+    if texto and _CELULAR_EM_USO.search(texto):
+        return _FRASE_CELULAR
+    return None
 
 
 def ler_ofertas(texto: str) -> ResultadoSimulacao:

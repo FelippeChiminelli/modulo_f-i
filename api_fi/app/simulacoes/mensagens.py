@@ -9,7 +9,7 @@ import re
 
 _RUIDO_INICIO = re.compile(r"^(?:aten[çc][ãa]o|cancel|close|fechar|error|warning)\b[\s:.!-]*", re.IGNORECASE)
 _RUIDO_FIM = re.compile(
-    r"\s*\b(?:ok,? entendi|ok|fechar|close|cancel|cancelar|voltar|ir pra home|ir para a p[áa]gina inicial|tentar com outro cpf|tentar novamente)$",
+    r"\s*\b(?:ok,? entendi|ok|fechar|close|cancel|cancelar|voltar|ir pra home|ir para a p[áa]gina inicial|tentar com outro cpf|tentar novamente|alterar n[uú]mero|continuar)$",
     re.IGNORECASE,
 )
 _TITULO_REPETIDO = re.compile(r"^(.{8,80}?)\s+\1", re.IGNORECASE)

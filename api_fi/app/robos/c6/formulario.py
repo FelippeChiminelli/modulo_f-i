@@ -7,8 +7,9 @@ from playwright.sync_api import Page
 
 from app.robos import orientacao as o
 from app.robos.c6 import seletores as s
+from app.robos.c6.leitura import frase_celular_em_uso
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
-from app.robos.tela import ler_painel
+from app.robos.tela import aviso_visivel, ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
 from app.robos.valores import celular_nacional
 
@@ -26,7 +27,9 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     campo_cpf.wait_for(state="visible")
     digitar_texto(campo_cpf, pedido.cpf, "CPF")
     digitar_texto(pagina.locator(s.CELULAR), celular_nacional(pedido.telefone or ""), "Celular")
+    _aguardar_celular_em_uso(pagina)
     digitar_texto(pagina.locator(s.NASCIMENTO), _nascimento(pedido.data_nascimento or ""), "Data de nascimento")
+    _barrar_celular_em_uso(pagina)
     _escolher_uf(pagina, pedido.uf_licenciamento or "")
     _informar_placa(pagina, pedido.placa)
     _informar_valores(pagina, pedido)
@@ -53,7 +56,25 @@ def _nascimento(data: str) -> str:
     return "".join(c for c in data if c.isdigit())
 
 
+def _aguardar_celular_em_uso(pagina: Page) -> None:
+    """O aviso abre depois que o celular sai do campo. Esperar um pouco evita o clique de 30s por baixo dele."""
+    limite = time.monotonic() + 2
+    while time.monotonic() < limite:
+        _barrar_celular_em_uso(pagina)
+        pagina.wait_for_timeout(200)
+
+
+def _barrar_celular_em_uso(pagina: Page) -> None:
+    frase = frase_celular_em_uso(aviso_visivel(pagina, ("mat-dialog-container", "[role=dialog]")))
+    if not frase:
+        return
+    falha = ErroRobo(o.dados_recusados("O C6", "o celular já foi usado por outro CPF"))
+    falha.mensagem_banco = frase
+    raise falha
+
+
 def _escolher_uf(pagina: Page, uf: str) -> None:
+    _barrar_celular_em_uso(pagina)
     campo = pagina.locator(s.UF)
     if campo.inner_text().strip().upper() == uf.upper():
         return
@@ -62,6 +83,7 @@ def _escolher_uf(pagina: Page, uf: str) -> None:
 
 
 def _informar_placa(pagina: Page, placa: str) -> None:
+    _barrar_celular_em_uso(pagina)
     digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
     modelo = pagina.locator(s.MODELO)
     limite = time.monotonic() + ESPERA_PLACA_S
@@ -81,6 +103,7 @@ def _informar_valores(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     """Clica em SIMULAR. Devolve o texto da recusa quando o C6 recusa já aqui."""
+    _barrar_celular_em_uso(pagina)
     if not moeda_confere(pagina.locator(s.VALOR).input_value(), pedido.valor_veiculo):
         _informar_valores(pagina, pedido)
     botao = pagina.get_by_role("button", name=s.BOTAO_SIMULAR)

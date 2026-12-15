@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.robos.c6.leitura import limites_da_entrada, ler_ofertas
+from app.robos.c6.leitura import frase_celular_em_uso, limites_da_entrada, ler_ofertas
 from app.robos.modelos import ErroRobo
 
 TELA = """
@@ -116,6 +116,17 @@ def test_tela_completa_preenche_a_entrada_minima():
 
     assert resultado.entrada_minima == Decimal("10790.00")
     assert resultado.entrada_maxima == Decimal("101156.00")
+
+
+def test_celular_em_uso_nao_e_queda_do_portal():
+    texto = (
+        "Número de celular em uso O número de celular inserido já foi utilizado por outro CPF. "
+        "Utilizando um número novo, você aumenta as chances de aprovação do financiamento. "
+        "Tem certeza que quer continuar? ALTERAR NÚMERO CONTINUAR"
+    )
+
+    assert "outro CPF" in frase_celular_em_uso(texto)
+    assert frase_celular_em_uso("Sistema indisponível") is None
 
 
 def test_sem_parcelas_e_sem_recusa_e_erro():

@@ -27,6 +27,15 @@ def test_limpa_botoes_da_analise_pendente_do_omni():
     )
 
 
+def test_limpa_botoes_do_celular_em_uso_do_c6():
+    texto = (
+        "Número de celular em uso O número de celular inserido já foi utilizado por outro CPF. "
+        "Tem certeza que quer continuar? ALTERAR NÚMERO CONTINUAR"
+    )
+
+    assert limpar_aviso(texto).endswith("continuar?")
+
+
 def test_remove_titulo_repetido():
     texto = "Cliente não elegível Cliente não elegível para simulação de crédito. Ir pra home"
 
