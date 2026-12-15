@@ -4,7 +4,7 @@ import pytest
 from playwright.sync_api import Error as ErroPlaywright
 
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
-from app.robos.safra.formulario import validar
+from app.robos.safra.formulario import indice_do_agente, validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
 from app.robos.safra.robo import _falha_do_portal
 from app.robos.safra.versao import indice_na_lista, sem_espacos
@@ -46,6 +46,13 @@ FAROL = {
 }
 VEICULO = {"marca": "PEUGEOT", "modelo": "EXPERT", "descricao": "CARGO 1.5 HDI TB    4P BAS D", "anoModelo": 2024}
 TELA = "CONDIÇÕES DE FINANCIAMENTO\n60 PARCELAS DE:\nR$ 2.705,87\nSFR\nR3\nEMPRESA"
+
+
+def test_agente_ignora_o_selecione_e_pega_o_primeiro_nome():
+    assert indice_do_agente(["Selecione...", "Loja Centro"]) == 1
+    assert indice_do_agente(["Selecione..."]) is None
+    assert indice_do_agente(["No items found"]) is None
+    assert indice_do_agente(["Ana", "Bruno"]) == 0
 
 
 def test_le_todos_os_prazos_com_o_maior_primeiro():

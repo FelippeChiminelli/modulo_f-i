@@ -28,8 +28,8 @@ class Respostas:
         pagina.on("response", self._anotar)
 
     def _anotar(self, resposta: Response) -> None:
-        api = next((api for api in _ESCUTADAS if api in resposta.url), None)
-        if api is None or resposta.request.method == "OPTIONS":
+        api = api_escutada(resposta.url, resposta.request.method)
+        if api is None:
             return
         try:
             corpo = resposta.json()
@@ -73,6 +73,15 @@ class Respostas:
                 raise falha
             self.pagina.wait_for_timeout(500)
         raise PortalIndisponivel(f"O Omni não passou {etapa}.")
+
+
+def api_escutada(url: str, metodo: str) -> str | None:
+    """POST em /simulation/ (não só /simulation/details) conta como a simulação do veículo."""
+    if metodo == "OPTIONS":
+        return None
+    if metodo == "POST" and "/simulation/" in url:
+        return s.API_SIMULACAO
+    return next((api for api in _ESCUTADAS if api in url), None)
 
 
 def eh_analise_pendente(texto: str | None) -> bool:

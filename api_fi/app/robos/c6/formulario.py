@@ -111,6 +111,7 @@ def _ler_etapa_2(pagina: Page) -> str:
         pagina.wait_for_load_state("networkidle", timeout=10_000)
     except ErroPlaywright:
         pass
+    _liberar_carregamento(pagina)
     custos = ler_painel(pagina, s.CUSTOS, lambda: _texto(pagina), s.FECHAR)
     custos = custos[custos.rfind(s.CUSTOS):]
     principal = _principal_com_seguros(pagina, custos)
@@ -142,6 +143,39 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
         if not esperado or (resumo and resumo.groups() == esperado.groups()) or time.monotonic() > limite:
             return principal
         pagina.wait_for_timeout(500)
+
+
+def _liberar_carregamento(pagina: Page) -> None:
+    """A etapa 2 abre com a máscara "Carregando. Aguarde..." por cima dos painéis.
+    O clique em Custos detalhados estoura os 30s sem a máscara sair. Se ela continuar,
+    tira só a camada que cobre a tela: as parcelas já estão no rodapé."""
+    aviso = pagina.get_by_text("Carregando. Aguarde")
+    limite = time.monotonic() + 20
+    while time.monotonic() < limite:
+        if not _visivel(aviso):
+            return
+        pagina.wait_for_timeout(300)
+    if _visivel(aviso):
+        aviso.evaluate_all(
+            """els => els.forEach(el => {
+                let alvo = el;
+                while (alvo.parentElement && alvo.parentElement !== document.body) {
+                    const texto = alvo.parentElement.innerText || '';
+                    if (texto.includes('Custos detalhados') && texto.length > 200) break;
+                    const posicao = getComputedStyle(alvo).position;
+                    if (posicao === 'fixed' || posicao === 'absolute') { alvo.remove(); return; }
+                    alvo = alvo.parentElement;
+                }
+                el.remove();
+            })"""
+        )
+
+
+def _visivel(alvo) -> bool:
+    try:
+        return alvo.count() > 0 and alvo.first.is_visible()
+    except ErroPlaywright:
+        return False
 
 
 def _erros_de_campo(pagina: Page) -> str:

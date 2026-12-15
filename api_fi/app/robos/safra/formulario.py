@@ -6,7 +6,7 @@ from playwright.sync_api import Page
 
 from app.robos import orientacao as o
 from app.robos.json_portal import json_da_resposta, mensagem_da_api
-from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
+from app.robos.modelos import CadastroLoja, ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
 from app.robos.safra import seletores as s
 from app.robos.safra.versao import escolher_versao
 from app.robos.teclado import digitar_moeda, digitar_texto
@@ -80,7 +80,40 @@ def _buscar_placa(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
     return opcoes[alvo]
 
 
+def indice_do_agente(opcoes: list[str]) -> int | None:
+    """A primeira opção de verdade. "Selecione..." e lista vazia não contam."""
+    validas = [
+        i for i, texto in enumerate(opcoes)
+        if texto.strip() and "selecione" not in texto.casefold() and "no items" not in texto.casefold()
+    ]
+    return validas[0] if validas else None
+
+
+def _garantir_agente(pagina: Page) -> None:
+    """Sem agente certificado o Safra não dispara o Farol e o robô esperava a resposta até estourar."""
+    select = pagina.get_by_text("AGENTE CERTIFICADO", exact=True).locator("xpath=following::ng-select[1]")
+    if select.count() == 0:
+        return
+    atual = " ".join(select.first.inner_text().split())
+    if "selecione" not in atual.casefold():
+        return
+    select.locator(".ng-select-container").click()
+    opcoes = pagina.locator(".ng-dropdown-panel .ng-option")
+    opcoes.first.wait_for(state="visible", timeout=8_000)
+    textos = [" ".join(t.split()) for t in opcoes.all_inner_texts()]
+    indice = indice_do_agente(textos)
+    if indice is None:
+        pagina.keyboard.press("Escape")
+        raise CadastroLoja(
+            "O Safra exige um agente certificado e este login não tem nenhum na lista. "
+            "Peça ao Safra para vincular o agente à loja."
+        )
+    opcoes.nth(indice).click()
+
+
 def _simular(pagina: Page) -> dict[str, Any]:
+    _garantir_agente(pagina)
+
     def fim(resposta) -> bool:
         return s.API_FAROL in resposta.url or (s.API_SALVAR in resposta.url and resposta.status >= 400)
 

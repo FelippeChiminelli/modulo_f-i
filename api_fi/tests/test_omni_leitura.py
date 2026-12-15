@@ -5,7 +5,7 @@ import pytest
 from app.robos.modelos import ErroRobo, PedidoSimulacao
 from app.robos.omni.formulario import _placa_recusada
 from app.robos.omni.leitura import ler_simulacao
-from app.robos.omni.respostas import eh_analise_pendente
+from app.robos.omni.respostas import api_escutada, eh_analise_pendente
 
 PEDIDO = PedidoSimulacao(cpf="00000000000", placa="ABC1D23", valor_veiculo=Decimal("102900"), entrada=Decimal("30000"))
 
@@ -74,6 +74,13 @@ def test_sem_parcelas_gera_erro():
     dados = {**DADOS, "simulacao": {"paymentDetails": {"termsOfPayment": []}}}
     with pytest.raises(ErroRobo, match="parcelas"):
         ler_simulacao(dados, PEDIDO)
+
+
+def test_post_de_simulacao_entra_mesmo_fora_de_details():
+    assert api_escutada("https://omni/api/simulation/calculate", "POST") == "/simulation/details"
+    assert api_escutada("https://omni/api/simulation/details", "POST") == "/simulation/details"
+    assert api_escutada("https://omni/api/simulation/details", "OPTIONS") is None
+    assert api_escutada("https://omni/api/vehicle/plate-decoding", "GET") == "/vehicle/plate-decoding"
 
 
 def test_analise_pendente_nao_e_queda_do_portal():

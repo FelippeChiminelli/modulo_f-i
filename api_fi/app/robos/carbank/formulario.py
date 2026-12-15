@@ -4,6 +4,7 @@ import re
 import time
 from typing import Any
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, Response
 
 from app.robos import orientacao as o
@@ -50,15 +51,14 @@ def preencher_e_calcular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any
 
 
 def _ligar_pre_analise(pagina: Page) -> None:
-    """O simulador duplica o interruptor; a cópia oculta some depois do clique e a tela recarrega."""
-    visivel = f"{s.PRE_ANALISE} >> visible=true"
-    pagina.locator(visivel).first.wait_for(state="visible", timeout=20_000)
-    for _ in range(2):
-        pendentes = pagina.locator(f"{s.PRE_ANALISE}:not(:checked) >> visible=true")
-        if pendentes.count() == 0:
-            break
-        pendentes.first.click()
-        pagina.wait_for_timeout(300)
+    """O input do interruptor fica escondido; o que aparece é o texto Pré-análise.
+    Ligar de novo desliga, então só clica se nenhuma cópia estiver marcada."""
+    rotulo = pagina.get_by_text(re.compile(r"Pr[eé]-an[aá]lise"))
+    rotulo.first.wait_for(state="visible", timeout=20_000)
+    caixas = pagina.locator(s.PRE_ANALISE)
+    if not any(caixas.nth(i).is_checked() for i in range(caixas.count())):
+        rotulo.first.click()
+        pagina.wait_for_timeout(500)
     _campo(pagina, s.NOME)
 
 
@@ -71,17 +71,28 @@ def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
 
 
 def _campo(pagina: Page, seletor: str):
-    """A cópia oculta do mesmo id não recebe o clique."""
-    campo = pagina.locator(f"{seletor} >> visible=true").first
-    campo.wait_for(state="visible", timeout=20_000)
-    return campo
+    """A cópia oculta do mesmo id não recebe o clique. Se o input visível não aparecer,
+    o rótulo ao lado é o que a tela mostra."""
+    visivel = pagina.locator(f"{seletor} >> visible=true")
+    try:
+        visivel.first.wait_for(state="visible", timeout=8_000)
+        return visivel.first
+    except ErroPlaywright:
+        ident = seletor.removeprefix("#")
+        rotulo = pagina.locator(f"label[for='{ident}']")
+        if rotulo.count() == 0:
+            raise PortalIndisponivel(f"O Carbank não mostrou o campo {ident}.")
+        rotulo.first.click()
+        campo = pagina.locator(seletor).first
+        campo.wait_for(state="attached", timeout=5_000)
+        return campo
 
 
 def _digitar_livre(campo, texto: str, nome: str) -> None:
     """Nome e e-mail podem ter acento. Cada tecla espera o campo mudar; senão o servidor perde uma."""
     esperado = " ".join(texto.split())
     for _ in range(2):
-        limpar_campo(campo)
+        limpar_campo(campo, forcar_clique=True)
         for caractere in esperado:
             pressionar_tecla(campo, caractere)
         if campo.input_value().strip().casefold() == esperado.casefold():

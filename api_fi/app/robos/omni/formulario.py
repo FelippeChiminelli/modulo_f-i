@@ -1,15 +1,16 @@
 """CPF, telefone, placa e entrada no Omni+. Devolve as respostas da API; não segue para a proposta."""
 
 import re
+import time
 from decimal import Decimal
 from typing import Any
 
 from playwright.sync_api import Page
 
 from app.robos import orientacao as o
-from app.robos.modelos import ErroRobo, PedidoSimulacao
+from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.omni import seletores as s
-from app.robos.omni.respostas import Respostas
+from app.robos.omni.respostas import Respostas, eh_analise_pendente
 from app.robos.tela import aviso_visivel
 from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
@@ -109,15 +110,30 @@ def _placa_recusada(consulta: dict[str, Any]) -> ErroRobo:
 
 
 def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
-    """O valor de venda é só leitura: o Omni simula pelo valor de cotação da placa."""
+    """O valor de venda é só leitura: o Omni simula pelo valor de cotação da placa.
+    O Continuar desta etapa às vezes ignora o primeiro clique; repete enquanto a tela não sai."""
     pagina.locator(s.VALOR_VEICULO).wait_for(state="visible")
     antes = respostas.contar(s.API_SIMULACAO)
-    _botao(pagina, s.BOTAO_CONTINUAR).click()
-    pronta = lambda: respostas.ultima(s.API_SIMULACAO, antes) is not None  # noqa: E731
-    if not respostas.esperar(pronta, ESPERA_SIMULACAO_S, "da análise do veículo"):
-        return None
-    pagina.locator(s.ENTRADA).wait_for(state="visible")
-    return respostas.ultima(s.API_SIMULACAO, antes)
+    limite = time.monotonic() + ESPERA_SIMULACAO_S
+    cliques = 0
+    proximo_clique = 0.0
+    while time.monotonic() < limite:
+        if respostas.ultima(s.API_SIMULACAO, antes) is not None:
+            pagina.locator(s.ENTRADA).wait_for(state="visible")
+            return respostas.ultima(s.API_SIMULACAO, antes)
+        if respostas.recusa():
+            return None
+        pendente = aviso_visivel(pagina, (s.AVISO,))
+        if eh_analise_pendente(pendente):
+            falha = ErroRobo("O Omni não concluiu a análise deste cliente.")
+            falha.mensagem_banco = pendente
+            raise falha
+        if cliques < 3 and time.monotonic() >= proximo_clique and s.URL_VALOR in pagina.url:
+            _botao(pagina, s.BOTAO_CONTINUAR).click()
+            cliques += 1
+            proximo_clique = time.monotonic() + 8
+        pagina.wait_for_timeout(500)
+    raise PortalIndisponivel("O Omni não passou da análise do veículo.")
 
 
 def _ajustar_entrada(pagina: Page, respostas: Respostas, simulacao: tuple, entrada: Decimal | None) -> tuple:
