@@ -22,7 +22,12 @@ ESPERA_MS = 30_000
 ESPERA_ABERTURA_MS = 60_000
 ESPERA_RESULTADO_MS = 30_000
 VIEWPORT = {"width": 1440, "height": 1100}
-_RECUSA_LOGIN = re.compile(r"senha|usu[aá]rio|inv[aá]lid|incorret|bloquead", re.IGNORECASE)
+# "Esqueci minha senha" fica sempre na tela; só a frase de recusa conta.
+_RECUSA_LOGIN = re.compile(
+    r"usu[aá]rio e/?ou senha inv[aá]lid|usu[aá]rio ou senha inv[aá]lid",
+    re.IGNORECASE,
+)
+_FRASE_LOGIN_RECUSADO = "Usuário e/ou senha inválido(s)."
 
 
 def simular(
@@ -80,14 +85,29 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.wait_for_url(s.URL_LOGADO, timeout=ESPERA_ABERTURA_MS)
     except ErroPlaywright as erro:
-        aviso = aviso_visivel(pagina, s.AVISOS)
-        falha = (
-            CredencialInvalida("Usuário ou senha recusados pelo Safra")
-            if aviso and _RECUSA_LOGIN.search(aviso)
-            else PortalIndisponivel("O Safra não concluiu o login")
-        )
-        falha.mensagem_banco = aviso
-        raise falha from erro
+        recusa = frase_login_recusado(aviso_visivel(pagina, s.AVISOS), _texto_da_recusa(pagina))
+        if recusa:
+            falha = CredencialInvalida("Usuário ou senha recusados pelo Safra")
+            falha.mensagem_banco = recusa
+            raise falha from erro
+        raise PortalIndisponivel("O Safra não abriu a área logada") from erro
+
+
+def frase_login_recusado(*textos: str | None) -> str | None:
+    """A frase vermelha do Turbo não usa os seletores de alerta; o texto da tela também vale."""
+    if any(texto and _RECUSA_LOGIN.search(texto) for texto in textos):
+        return _FRASE_LOGIN_RECUSADO
+    return None
+
+
+def _texto_da_recusa(pagina: Page) -> str | None:
+    try:
+        alvo = pagina.get_by_text(_RECUSA_LOGIN).first
+        if not alvo.is_visible():
+            return None
+        return " ".join(alvo.inner_text(timeout=2_000).split())
+    except ErroPlaywright:
+        return None
 
 
 def _abrir_simulador(pagina: Page) -> None:

@@ -6,7 +6,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra.formulario import indice_do_agente, validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
-from app.robos.safra.robo import _falha_do_portal
+from app.robos.safra.robo import _falha_do_portal, frase_login_recusado
 from app.robos.safra.versao import indice_na_lista, sem_espacos
 
 CONDICOES_60 = [
@@ -158,3 +158,9 @@ def test_outro_aviso_continua_portal_indisponivel():
     falha = _falha_do_portal(ErroPlaywright("Timeout"), "Erro inesperado")
 
     assert isinstance(falha, PortalIndisponivel)
+
+
+def test_frase_vermelha_de_senha_invalida_e_recusa_de_login():
+    assert frase_login_recusado("Usuário e/ou senha inválido(s)") == "Usuário e/ou senha inválido(s)."
+    assert frase_login_recusado("Esqueci minha senha") is None
+    assert frase_login_recusado(None, "Bem-vindo ao sistema") is None
