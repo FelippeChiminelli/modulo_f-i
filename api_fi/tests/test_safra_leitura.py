@@ -7,7 +7,7 @@ from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra.formulario import indice_do_agente, validar
 from app.robos.safra.leitura import farol_da_entrada, ler_simulacao
 from app.robos.safra.robo import _falha_do_portal, frase_login_recusado
-from app.robos.safra.versao import indice_na_lista, sem_espacos
+from app.robos.safra.versao import indice_escolhido, indice_mais_proximo, indice_na_lista, opcoes_reais, sem_espacos
 
 CONDICOES_60 = [
     {"farol": 1, "entradaMinima": 0.0, "entradaMaxima": 53159.99},
@@ -143,6 +143,28 @@ def test_versao_da_api_abreviada_acha_a_unica_parecida_na_lista():
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V A4P COM AG") == 3
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V AT64P BAS AG") == 0
     assert indice_na_lista(lista, "LT 1.0 TB 12V A4P COM AG") is None
+
+
+def test_versao_com_grafia_diferente_pede_escolha_e_a_escolhida_entra():
+    lista = [
+        "No items found",
+        "LIMITED 4X2 1.3 T270 TB AT64P BAS AG",
+        "LIMITED 4X2 1.3 T270 TB AT64P BLI AG",
+        "LIMITED 4X2 1.3 T270 TB AT64P BLI AG",
+        "LIMITED 4X2 1.3 T270 TB AT64P COM AG",
+    ]
+
+    assert indice_escolhido(lista, "LIMITED 4X2 1.3 T2704P COM AG") is None
+    assert opcoes_reais(lista) == [
+        "LIMITED 4X2 1.3 T270 TB AT64P BAS AG",
+        "LIMITED 4X2 1.3 T270 TB AT64P BLI AG",
+        "LIMITED 4X2 1.3 T270 TB AT64P COM AG",
+    ]
+    escolhida = "LIMITED 4X2 1.3 T270 TB AT64P COM AG"
+    assert indice_escolhido(lista, escolhida) == 4
+    assert indice_mais_proximo(
+        ["LIMITED 4X2 1.3 T2704P BAS AG", "LIMITED 4X2 1.3 T2704P COM AG"], escolhida
+    ) == 1
 
 
 def test_aviso_sem_tabela_vira_recusa_do_veiculo():

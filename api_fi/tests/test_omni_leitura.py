@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.robos.modelos import ErroRobo, PedidoSimulacao
-from app.robos.omni.formulario import _placa_recusada
+from app.robos.omni.formulario import _placa_recusada, segue_no_valor, simulacao_ja_pronta
 from app.robos.omni.leitura import ler_simulacao
 from app.robos.omni.respostas import api_escutada, eh_analise_pendente
 
@@ -91,6 +91,16 @@ def test_analise_pendente_nao_e_queda_do_portal():
 
     assert eh_analise_pendente(texto) is True
     assert eh_analise_pendente("O Omni não passou da consulta do CPF.") is False
+
+
+def test_proposta_com_simulacao_nao_recebe_outro_continuar():
+    assert segue_no_valor("https://omni/valor-veiculo", False) is True
+    assert segue_no_valor("https://omni/valor-veiculo", True) is False
+    assert segue_no_valor("https://omni/proposta", False) is False
+    assert simulacao_ja_pronta(True, False, False) is True
+    assert simulacao_ja_pronta(True, True, True) is True
+    assert simulacao_ja_pronta(True, False, True) is False
+    assert simulacao_ja_pronta(False, True, False) is False
 
 
 def test_utilitario_de_carga_explica_o_tipo_de_produto():

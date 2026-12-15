@@ -5,6 +5,7 @@ import time
 from decimal import Decimal
 from typing import Any
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
 from app.robos import orientacao as o
@@ -21,6 +22,7 @@ ESPERA_ETAPA_S = 60
 ESPERA_SIMULACAO_S = 120
 ESPERA_RECALCULO_S = 30
 RECUSA_PADRAO = "O Omni recusou o cliente na análise de crédito."
+_DADOS_DA_PROPOSTA = re.compile(r"mais algumas informa|classe profissional", re.IGNORECASE)
 
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
@@ -111,16 +113,18 @@ def _placa_recusada(consulta: dict[str, Any]) -> ErroRobo:
 
 def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
     """O valor de venda é só leitura: o Omni simula pelo valor de cotação da placa.
-    O Continuar desta etapa às vezes ignora o primeiro clique; repete enquanto a tela não sai."""
+    O Continuar desta etapa às vezes ignora o primeiro clique. Com a simulação já na tela,
+    não clica de novo: o passo seguinte pede dados da proposta."""
     pagina.locator(s.VALOR_VEICULO).wait_for(state="visible")
     antes = respostas.contar(s.API_SIMULACAO)
     limite = time.monotonic() + ESPERA_SIMULACAO_S
     cliques = 0
     proximo_clique = 0.0
     while time.monotonic() < limite:
-        if respostas.ultima(s.API_SIMULACAO, antes) is not None:
-            pagina.locator(s.ENTRADA).wait_for(state="visible")
-            return respostas.ultima(s.API_SIMULACAO, antes)
+        simulacao = respostas.ultima(s.API_SIMULACAO, antes)
+        no_valor = segue_no_valor(pagina.url, _pediu_dados_da_proposta(pagina))
+        if simulacao_ja_pronta(simulacao is not None, _visivel(pagina.locator(s.ENTRADA)), no_valor):
+            return simulacao
         if respostas.recusa():
             return None
         pendente = aviso_visivel(pagina, (s.AVISO,))
@@ -128,19 +132,35 @@ def _simular(pagina: Page, respostas: Respostas) -> dict[str, Any] | None:
             falha = ErroRobo("O Omni não concluiu a análise deste cliente.")
             falha.mensagem_banco = pendente
             raise falha
-        if cliques < 3 and time.monotonic() >= proximo_clique and s.URL_VALOR in pagina.url:
-            _botao(pagina, s.BOTAO_CONTINUAR).click()
+        if cliques < 3 and time.monotonic() >= proximo_clique and no_valor and simulacao is None:
+            try:
+                _botao(pagina, s.BOTAO_CONTINUAR).click(timeout=8_000)
+            except ErroPlaywright:
+                pass
             cliques += 1
             proximo_clique = time.monotonic() + 8
         pagina.wait_for_timeout(500)
+    simulacao = respostas.ultima(s.API_SIMULACAO, antes)
+    if simulacao is not None:
+        return simulacao
     raise PortalIndisponivel("O Omni não passou da análise do veículo.")
+
+
+def segue_no_valor(url: str, pediu_dados_da_proposta: bool) -> bool:
+    """Continuar só na etapa do valor. O passo da proposta, com a classe profissional, não é clicado."""
+    return s.URL_VALOR in url and not pediu_dados_da_proposta
+
+
+def simulacao_ja_pronta(tem_resposta: bool, entrada_visivel: bool, no_valor: bool) -> bool:
+    """A resposta da simulação já serve quando a entrada aparece ou a tela saiu do valor."""
+    return tem_resposta and (entrada_visivel or not no_valor)
 
 
 def _ajustar_entrada(pagina: Page, respostas: Respostas, simulacao: tuple, entrada: Decimal | None) -> tuple:
     """O Omni abre com 30% de entrada. Fora da faixa, usa o limite mais próximo; a leitura avisa."""
     requisicao, dados = simulacao
     detalhes = dados.get("paymentDetails") or {}
-    if entrada is None or not detalhes:
+    if entrada is None or not detalhes or not _visivel(pagina.locator(s.ENTRADA)):
         return simulacao
     minimo = Decimal(str(detalhes.get("minDownPaymentAmount") or 0))
     maximo = Decimal(str(detalhes.get("maxDownPaymentAmount") or entrada))
@@ -155,9 +175,33 @@ def _ajustar_entrada(pagina: Page, respostas: Respostas, simulacao: tuple, entra
     return respostas.achar(s.API_SIMULACAO, antes, com_alvo)
 
 
+def _pediu_dados_da_proposta(pagina: Page) -> bool:
+    try:
+        return pagina.get_by_text(_DADOS_DA_PROPOSTA).first.is_visible()
+    except ErroPlaywright:
+        return False
+
+
+def _visivel(alvo) -> bool:
+    try:
+        return alvo.count() > 0 and alvo.first.is_visible()
+    except ErroPlaywright:
+        return False
+
+
 def _prazo_selecionado(pagina: Page) -> int | None:
     cartao = pagina.locator(s.PRAZO_SELECIONADO).first
-    achado = re.search(r"(\d+)\s*x", cartao.inner_text()) if cartao.count() else None
+    if cartao.count():
+        achado = re.search(r"(\d+)\s*x", cartao.inner_text())
+        if achado:
+            return int(achado.group(1))
+    try:
+        resumo = pagina.get_by_text(re.compile(r"\d+\s*x\s+de\s+R\$", re.I)).first
+        if not resumo.is_visible():
+            return None
+        achado = re.search(r"(\d+)\s*x", resumo.inner_text())
+    except ErroPlaywright:
+        return None
     return int(achado.group(1)) if achado else None
 
 

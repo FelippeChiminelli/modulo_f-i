@@ -11,7 +11,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
 from app.robos import orientacao as o
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao, VersaoAmbigua
 from app.robos.navegador import abrir_pagina
 from app.robos.safra import seletores as s
 from app.robos.safra.formulario import preencher_e_simular, validar
@@ -50,6 +50,8 @@ def simular(
             dados, veiculo = preencher_e_simular(pagina, pedido)
             texto_tela = _texto_do_resultado(pagina)
             return ler_simulacao(dados, veiculo, pedido.valor_veiculo, pedido.entrada, texto_tela)
+        except VersaoAmbigua:
+            raise
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, s.AVISOS)
             salvar_captura(pagina, pasta_capturas, "safra")

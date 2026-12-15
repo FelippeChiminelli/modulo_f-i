@@ -6,12 +6,11 @@ from playwright.sync_api import Page
 
 from app.robos import orientacao as o
 from app.robos.json_portal import json_da_resposta, mensagem_da_api
-from app.robos.modelos import CadastroLoja, ErroRobo, PedidoSimulacao, PortalIndisponivel, VersaoAmbigua
+from app.robos.modelos import CadastroLoja, ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.safra import seletores as s
-from app.robos.safra.versao import escolher_versao
+from app.robos.safra.versao import escolher_versao, indice_mais_proximo
 from app.robos.teclado import digitar_moeda, digitar_texto
 from app.robos.valores import celular_nacional
-from app.robos.versoes import indice_da_versao
 
 ESPERA_CONSULTA_MS = 45_000
 ESPERA_SIMULACAO_MS = 120_000
@@ -72,12 +71,9 @@ def _buscar_placa(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
         raise falha
     if len(opcoes) == 1:
         return opcoes[0]
-    textos = [" ".join(str(o.get("descricao") or "").split()) for o in opcoes]
-    alvo = indice_da_versao(textos, pedido.versao)
-    if alvo is None:
-        raise VersaoAmbigua(list(dict.fromkeys(t for t in textos if t)))
-    escolher_versao(pagina, textos[alvo])
-    return opcoes[alvo]
+    textos = [" ".join(str(item.get("descricao") or "").split()) for item in opcoes]
+    escolhida = escolher_versao(pagina, pedido.versao)
+    return opcoes[indice_mais_proximo(textos, escolhida)]
 
 
 def indice_do_agente(opcoes: list[str]) -> int | None:
