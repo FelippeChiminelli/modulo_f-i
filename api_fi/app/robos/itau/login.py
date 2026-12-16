@@ -162,14 +162,10 @@ def _abrir_depois_do_reload(pagina: Page) -> bool:
 
 
 def _fechar_aviso_do_portal(pagina: Page) -> None:
-    """Outro aviso do Itaú logado, com X e "ok, entendi". Não é etapa de proposta."""
-    aviso = pagina.get_by_text(re.compile(r"ok,?\s*entendi", re.I))
-    if not _visivel(aviso):
+    """O X do aviso de comissão. "ok, entendi" não é clicado."""
+    if not _visivel(pagina.get_by_text(re.compile(r"ok,?\s*entendi", re.I))):
         return
-    try:
-        aviso.first.click(force=True, timeout=2_000)
-    except ErroPlaywright:
-        pass
+    _clicar_x(pagina, "ok, entendi")
 
 
 def _bloqueio_visivel(pagina: Page) -> bool:
@@ -180,23 +176,30 @@ def _fechar_bloqueio(pagina: Page) -> None:
     """O X do aviso. "Salvar alterações" pediria CPF e nascimento do login e não é clicado."""
     if not _bloqueio_visivel(pagina):
         return
+    _clicar_x(pagina, "acesso foi bloqueado")
+    pagina.wait_for_timeout(500)
+
+
+def _clicar_x(pagina: Page, marca: str) -> None:
     pagina.evaluate(
-        """() => {
-            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
-                /acesso foi bloqueado/i.test(el.innerText || '') && (el.innerText || '').length < 180
-            );
+        """(marca) => {
+            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div, button')].find(el => {
+                const texto = (el.innerText || '').trim();
+                return new RegExp(marca, 'i').test(texto) && texto.length < 180;
+            });
             let caixa = titulo;
             for (let i = 0; i < 10 && caixa; i += 1) {
                 const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
                     const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
+                    if (/entendi|salvar|continuar/i.test(nome)) return false;
                     return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
                 });
                 if (x) { x.click(); return; }
                 caixa = caixa.parentElement;
             }
-        }"""
+        }""",
+        marca,
     )
-    pagina.wait_for_timeout(500)
 
 
 def _recarregar(pagina: Page) -> None:

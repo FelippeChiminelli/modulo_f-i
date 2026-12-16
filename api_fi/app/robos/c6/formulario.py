@@ -209,7 +209,7 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
 
 
 def _dispensar_entrada_minima(pagina: Page) -> str:
-    """O diálogo cobre a etapa 2. ENTENDI só fecha o aviso; CONTINUAR segue para a proposta."""
+    """O X fecha o aviso de entrada mínima. ENTENDI e CONTINUAR não são clicados."""
     aviso = pagina.get_by_text(re.compile(r"abaixo do m[ií]nimo", re.I))
     if not _visivel(aviso):
         return ""
@@ -219,29 +219,21 @@ def _dispensar_entrada_minima(pagina: Page) -> str:
         texto = ""
     pagina.evaluate(
         """() => {
-            const botao = [...document.querySelectorAll('button, a, div, span')].find(el =>
-                /^\\s*entendi\\s*$/i.test((el.innerText || '').trim()) && el.getClientRects().length
+            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
+                /abaixo do m[ií]nimo/i.test(el.innerText || '') && (el.innerText || '').length < 80
             );
-            if (botao) botao.click();
+            let caixa = titulo;
+            for (let i = 0; i < 8 && caixa; i += 1) {
+                const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
+                    const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
+                    if (/entendi|continuar|confirmar/i.test(nome)) return false;
+                    return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
+                });
+                if (x) { x.click(); return; }
+                caixa = caixa.parentElement;
+            }
         }"""
     )
-    if _visivel(aviso):
-        pagina.evaluate(
-            """() => {
-                const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
-                    /abaixo do m[ií]nimo/i.test(el.innerText || '') && (el.innerText || '').length < 80
-                );
-                let caixa = titulo;
-                for (let i = 0; i < 8 && caixa; i += 1) {
-                    const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
-                        const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
-                        return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
-                    });
-                    if (x) { x.click(); return; }
-                    caixa = caixa.parentElement;
-                }
-            }"""
-        )
     return texto if nota_entrada_ajustada(texto) else ""
 
 
