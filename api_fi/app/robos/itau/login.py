@@ -17,8 +17,10 @@ from app.robos.tela import aviso_visivel
 
 ESPERA_LOGIN_MS = 30_000
 ESPERA_CODIGO_MS = 20_000
+ESPERA_TELA_BRANCA_S = 4
 TENTATIVAS_CODIGO = 2
 AVISOS_LOGIN = ("#input-error", ".kc-feedback-text", "[role='alert']")
+_FRASE_BLOQUEIO = "Seu acesso foi bloqueado, por favor atualize seus dados para continuar."
 
 
 def entrar(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None = None) -> None:
@@ -72,20 +74,30 @@ def _informar_codigo(pagina: Page, pedir_codigo: PedirCodigo) -> bool:
         quadro.locator(s.BOTAO_ENTRAR).click()
         # O campo esvazia assim que o clique sai. Olhar o erro nesse instante pedia o código de novo.
         pagina.wait_for_timeout(1_500)
-        limite = time.monotonic() + ESPERA_CODIGO_MS / 1000
-        while time.monotonic() < limite:
-            if simulador.is_visible():
-                return True
-            if _codigo_recusado(quadro):
-                break
-            pagina.wait_for_timeout(500)
-        else:
-            raise ErroRobo(
-                "O Itaú não abriu o simulador depois do código. "
-                "Simule de novo e digite o código quando o card pedir."
-            )
+        if _simulador_depois_do_codigo(pagina, quadro, simulador):
+            return True
         aviso = "O Itaú recusou o código. Digite o código novo que aparece no aplicativo."
     raise ErroRobo("O Itaú recusou o código do aplicativo autenticador duas vezes. Simule de novo e digite o código que estiver aparecendo no aplicativo na hora.")
+
+
+def decisao_apos_codigo(
+    simulador: bool, codigo_visivel: bool, recusado: bool, segundos_em_branco: float
+) -> str:
+    """Depois do código a página fica branca. Sem o campo do código, um reload abre o portal."""
+    if simulador:
+        return "aberto"
+    if recusado:
+        return "recusado"
+    if not codigo_visivel and segundos_em_branco >= ESPERA_TELA_BRANCA_S:
+        return "recarregar"
+    return "esperar"
+
+
+def bloqueio_de_cadastro(texto: str) -> str | None:
+    """O aviso de dados obrigatórios, sem repetir o que estiver preenchido no formulário."""
+    if "acesso foi bloqueado" in " ".join(texto.split()).casefold():
+        return _FRASE_BLOQUEIO
+    return None
 
 
 def codigo_foi_recusado(texto_erro: str | None, campo_vazio: bool) -> bool:
@@ -94,6 +106,63 @@ def codigo_foi_recusado(texto_erro: str | None, campo_vazio: bool) -> bool:
         return False
     baixo = texto_erro.casefold()
     return any(trecho in baixo for trecho in ("inválid", "invalido", "invalid", "incorret", "expirad"))
+
+
+def _simulador_depois_do_codigo(pagina: Page, quadro, simulador) -> bool:
+    """True quando o simulador abriu. False quando o código foi recusado e ainda cabe outra tentativa."""
+    branco_desde = None
+    limite = time.monotonic() + ESPERA_CODIGO_MS / 1000
+    while time.monotonic() < limite:
+        simulador_ok = _visivel(simulador)
+        recusado = _codigo_recusado(quadro)
+        codigo_ok = _visivel(quadro.locator(s.CODIGO_USO_UNICO))
+        agora = time.monotonic()
+        if not simulador_ok and not codigo_ok and not recusado:
+            branco_desde = branco_desde or agora
+        else:
+            branco_desde = None
+        segundos = 0 if branco_desde is None else agora - branco_desde
+        decisao = decisao_apos_codigo(simulador_ok, codigo_ok, recusado, segundos)
+        if decisao == "aberto":
+            return True
+        if decisao == "recusado":
+            return False
+        if decisao == "recarregar":
+            return _abrir_depois_do_reload(pagina)
+        pagina.wait_for_timeout(500)
+    if _visivel(quadro.locator(s.CODIGO_USO_UNICO)):
+        raise ErroRobo(
+            "O Itaú não abriu o simulador depois do código. "
+            "Simule de novo e digite o código quando o card pedir."
+        )
+    return _abrir_depois_do_reload(pagina)
+
+
+def _abrir_depois_do_reload(pagina: Page) -> bool:
+    _recarregar(pagina)
+    if _esperar_simulador(pagina, espera_ms=15_000):
+        return True
+    bloqueio = bloqueio_de_cadastro(_texto_do_login(pagina) + " " + _texto_da_pagina(pagina))
+    if bloqueio:
+        raise CadastroLoja(bloqueio)
+    raise ErroRobo(
+        "O Itaú não abriu o simulador depois do código. "
+        "Simule de novo e digite o código quando o card pedir."
+    )
+
+
+def _recarregar(pagina: Page) -> None:
+    try:
+        pagina.reload(wait_until="domcontentloaded", timeout=15_000)
+    except ErroPlaywright:
+        pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=15_000)
+
+
+def _texto_da_pagina(pagina: Page) -> str:
+    try:
+        return " ".join(pagina.locator("body").inner_text(timeout=2_000).split())[:300]
+    except ErroPlaywright:
+        return ""
 
 
 def _codigo_recusado(quadro) -> bool:

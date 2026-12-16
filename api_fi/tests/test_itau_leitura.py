@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from app.robos.itau.leitura import ler_condicoes, ler_recusa, recusa_do_cliente
-from app.robos.itau.login import codigo_foi_recusado
+from app.robos.itau.login import bloqueio_de_cadastro, codigo_foi_recusado, decisao_apos_codigo
 from app.robos.itau.veiculo import aviso_novo
 
 TEXTO = (
@@ -122,6 +122,20 @@ def test_aviso_vazio_ou_antigo_nao_encerra_a_busca():
 
 def test_aviso_novo_e_a_mensagem_do_banco():
     assert aviso_novo("Veículo não localizado.", None) == "Veículo não localizado."
+
+
+def test_tela_branca_depois_do_codigo_pede_reload():
+    assert decisao_apos_codigo(False, False, False, 4) == "recarregar"
+    assert decisao_apos_codigo(False, False, False, 1) == "esperar"
+    assert decisao_apos_codigo(True, False, False, 4) == "aberto"
+    assert decisao_apos_codigo(False, True, False, 9) == "esperar"
+    assert decisao_apos_codigo(False, False, True, 4) == "recusado"
+
+
+def test_bloqueio_de_cadastro_nao_repete_o_formulario():
+    texto = "Seu acesso foi bloqueado, por favor atualize seus dados para continuar. nome e-mail celular"
+    assert bloqueio_de_cadastro(texto) == "Seu acesso foi bloqueado, por favor atualize seus dados para continuar."
+    assert bloqueio_de_cadastro("Novo Simulador PF") is None
 
 
 def test_so_a_frase_de_codigo_invalido_pede_de_novo():
