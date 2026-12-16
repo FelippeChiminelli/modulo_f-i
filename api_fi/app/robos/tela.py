@@ -84,23 +84,21 @@ def salvar_captura(pagina: Page, pasta: Path | None, prefixo: str) -> None:
         log.info("HTML da tela %s não saiu", prefixo)
 
 
-_IGNORAR_NO_X = re.compile(r"entendi|continuar|confirmar|salvar", re.I)
-
-
 def clicar_x_do_aviso(pagina: Page, marca: re.Pattern[str]) -> bool:
     """Clica o ícone no canto do aviso e espera ele sumir.
     Entendi, Continuar, Confirmar e Salvar não são clicados."""
     titulo = _menor_visivel(pagina.get_by_text(marca))
     caixa = _caixa_do_aviso(titulo) if titulo is not None else None
-    ponto = _canto_do_x(pagina, caixa) if caixa is not None else None
-    if titulo is None or ponto is None:
+    if titulo is None or caixa is None:
         return False
-    pagina.mouse.click(ponto[0], ponto[1])
-    try:
-        titulo.wait_for(state="hidden", timeout=3_000)
-    except ErroPlaywright:
-        return False
-    return True
+    for ponto in _cantos_do_x(pagina, caixa):
+        pagina.mouse.click(ponto[0], ponto[1])
+        try:
+            titulo.wait_for(state="hidden", timeout=2_000)
+            return True
+        except ErroPlaywright:
+            continue
+    return False
 
 
 def _menor_visivel(titulo: Locator) -> Locator | None:
@@ -141,34 +139,58 @@ def _caixa_do_aviso(titulo: Locator) -> dict[str, float] | None:
     return escolhida
 
 
-def _canto_do_x(pagina: Page, caixa: dict[str, float]) -> tuple[float, float] | None:
-    """O X fica no canto superior direito e não tem o texto dos botões de ação."""
-    melhor: tuple[float, float] | None = None
-    limite_x = caixa["x"] + caixa["width"] * 0.65
-    limite_y = caixa["y"] + caixa["height"] * 0.45
+def _cantos_do_x(pagina: Page, caixa: dict[str, float]) -> list[tuple[float, float]]:
+    """Ícones pequenos, sem texto, no canto superior direito do próprio cartão e por cima
+    de tudo naquele ponto. O cabeçalho do portal (início, sino, avatar) fica fora do cartão."""
     try:
-        controles = pagina.locator("button, [role='button'], a, svg").all()
+        pontos = pagina.evaluate(_JS_CANTOS_DO_X, caixa)
     except ErroPlaywright:
-        return None
-    for controle in controles:
-        try:
-            if not controle.is_visible():
-                continue
-            nome = " ".join(controle.inner_text(timeout=500).split())
-            if _IGNORAR_NO_X.search(nome):
-                continue
-            botao = controle.bounding_box()
-        except ErroPlaywright:
-            continue
-        if not botao or botao["width"] > 56 or botao["height"] > 56:
-            continue
-        centro_x = botao["x"] + botao["width"] / 2
-        centro_y = botao["y"] + botao["height"] / 2
-        if centro_x < limite_x or centro_y > limite_y:
-            continue
-        if melhor is None or centro_x > melhor[0]:
-            melhor = (centro_x, centro_y)
-    return melhor
+        return []
+    unicos: list[tuple[float, float]] = []
+    for x, y in pontos:
+        if all(abs(x - ux) > 6 or abs(y - uy) > 6 for ux, uy in unicos):
+            unicos.append((x, y))
+    return unicos[:3]
+
+
+_JS_CANTOS_DO_X = """(caixa) => {
+    const proibido = /entendi|continuar|confirmar|salvar/i;
+    const esquerda = caixa.x + caixa.width * 0.6, direita = caixa.x + caixa.width;
+    const topo = caixa.y, base = caixa.y + caixa.height * 0.45;
+    const noPonto = (px, py) => {
+        let raiz = document, achado = null;
+        for (let i = 0; i < 10; i += 1) {
+            const el = raiz.elementFromPoint(px, py);
+            if (!el || el === achado) break;
+            achado = el;
+            if (!el.shadowRoot) break;
+            raiz = el.shadowRoot;
+        }
+        return achado;
+    };
+    const todos = [];
+    const andar = (raiz) => raiz.querySelectorAll('*').forEach(el => {
+        todos.push(el);
+        if (el.shadowRoot) andar(el.shadowRoot);
+    });
+    andar(document);
+    const pontos = [];
+    for (const el of todos) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 6 || r.height < 6 || r.width > 56 || r.height > 56) continue;
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        if (cx < esquerda || cx > direita || cy < topo || cy > base) continue;
+        const texto = (el.innerText || el.textContent || '').trim();
+        if (texto.length > 2 || proibido.test(el.getAttribute('aria-label') || '')) continue;
+        const acima = noPonto(cx, cy);
+        if (!acima) continue;
+        const pequeno = acima.getBoundingClientRect().width <= 56;
+        if (!(acima === el || el.contains(acima) || (acima.contains(el) && pequeno))) continue;
+        pontos.push([cx, cy]);
+    }
+    pontos.sort((a, b) => (b[0] - a[0]) || (a[1] - b[1]));
+    return pontos;
+}"""
 
 
 def _png_da_tela(pagina: Page) -> bytes:

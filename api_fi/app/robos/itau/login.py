@@ -25,6 +25,11 @@ _FRASE_BLOQUEIO = "Seu acesso foi bloqueado, por favor atualize seus dados para 
 
 
 def entrar(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None = None) -> None:
+    _abrir_portal(pagina, usuario, senha, pedir_codigo)
+    _fechar_avisos(pagina)
+
+
+def _abrir_portal(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None) -> None:
     try:
         pagina.goto(s.URL_ENTRADA)
     except ErroPlaywright as erro:
@@ -141,16 +146,14 @@ def _simulador_depois_do_codigo(pagina: Page, quadro, simulador) -> bool:
 
 def _abrir_depois_do_reload(pagina: Page) -> bool:
     _recarregar(pagina)
-    _fechar_bloqueio(pagina)
-    _fechar_aviso_do_portal(pagina)
+    _fechar_avisos(pagina)
     if _esperar_simulador(pagina, espera_ms=8_000):
         return True
     try:
         pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=15_000)
     except ErroPlaywright:
         pass
-    _fechar_bloqueio(pagina)
-    _fechar_aviso_do_portal(pagina)
+    _fechar_avisos(pagina)
     if _esperar_simulador(pagina, espera_ms=12_000):
         return True
     if _bloqueio_visivel(pagina):
@@ -161,19 +164,24 @@ def _abrir_depois_do_reload(pagina: Page) -> bool:
     )
 
 
-def _fechar_aviso_do_portal(pagina: Page) -> None:
-    """O X do aviso de comissão. "ok, entendi" não é clicado."""
-    clicar_x_do_aviso(pagina, re.compile(r"ok,?\s*entendi", re.I))
+_AVISOS_COM_X = (
+    re.compile(r"ok,?\s*entendi", re.I),
+    re.compile(r"acesso foi bloqueado", re.I),
+)
+
+
+def _fechar_avisos(pagina: Page) -> None:
+    """Os avisos vêm empilhados (comissão por cima do bloqueio). Fecha pelo X até não sobrar
+    nenhum. "ok, entendi" e "Salvar alterações" não são clicados."""
+    for _ in range(4):
+        fechou = [clicar_x_do_aviso(pagina, marca) for marca in _AVISOS_COM_X]
+        if not any(fechou):
+            return
+        pagina.wait_for_timeout(500)
 
 
 def _bloqueio_visivel(pagina: Page) -> bool:
     return _visivel(pagina.get_by_text(re.compile(r"acesso foi bloqueado", re.I)))
-
-
-def _fechar_bloqueio(pagina: Page) -> None:
-    """O X do aviso. "Salvar alterações" pediria CPF e nascimento do login e não é clicado."""
-    if clicar_x_do_aviso(pagina, re.compile(r"acesso foi bloqueado", re.I)):
-        pagina.wait_for_timeout(500)
 
 
 def _recarregar(pagina: Page) -> None:
