@@ -210,15 +210,28 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
 
 def _dispensar_entrada_minima(pagina: Page) -> str:
     """O diálogo cobre a etapa 2. ENTENDI só fecha o aviso; CONTINUAR segue para a proposta."""
-    dialogo = pagina.locator("mat-dialog-container, [role=dialog]").filter(
-        has_text=re.compile(r"abaixo do m[ií]nimo", re.I)
-    )
-    if not _visivel(dialogo):
+    aviso = pagina.get_by_text(re.compile(r"abaixo do m[ií]nimo", re.I))
+    if not _visivel(aviso):
         return ""
-    texto = " ".join(dialogo.first.inner_text().split())
-    botao = dialogo.get_by_role("button", name=re.compile(r"^\s*entendi\s*$", re.I))
-    if _visivel(botao):
-        botao.first.click()
+    try:
+        texto = " ".join(pagina.locator("body").inner_text(timeout=2_000).split())
+    except ErroPlaywright:
+        texto = ""
+    entendi = pagina.get_by_text(re.compile(r"^\s*entendi\s*$", re.I))
+    if _visivel(entendi):
+        entendi.last.click(force=True, timeout=3_000)
+    if _visivel(aviso):
+        pagina.evaluate(
+            """() => {
+                for (const el of document.querySelectorAll('div, section')) {
+                    const texto = el.innerText || '';
+                    if (texto.includes('abaixo do mínimo') && texto.includes('ENTENDI') && texto.length < 800) {
+                        el.remove();
+                        return;
+                    }
+                }
+            }"""
+        )
     return texto if nota_entrada_ajustada(texto) else ""
 
 

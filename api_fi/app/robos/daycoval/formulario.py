@@ -122,9 +122,11 @@ def _recalcular(pagina: Page) -> None:
 
 
 def valor_ja_escolhido(texto: str) -> bool:
-    """A origem que o portal já trouxe preenchida. "Selecione" ainda precisa da credencial."""
+    """A origem que o portal já trouxe preenchida. O rótulo "Operador" e "Selecione" não contam."""
     limpo = " ".join(texto.split())
-    return bool(limpo) and "selecione" not in limpo.casefold()
+    if not limpo or "selecione" in limpo.casefold():
+        return False
+    return any(caractere.isdigit() for caractere in limpo)
 
 
 def _codigo(pagina: Page, controle: str, codigo: str, nome: str) -> None:

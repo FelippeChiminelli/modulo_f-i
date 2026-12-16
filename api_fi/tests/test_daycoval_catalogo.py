@@ -14,6 +14,7 @@ VERSOES = [
 
 def test_origem_ja_preenchida_nao_e_selecione():
     assert valor_ja_escolhido("000759 - ORIGEM DA LOJA") is True
+    assert valor_ja_escolhido("Operador") is False
     assert valor_ja_escolhido("Selecione") is False
     assert valor_ja_escolhido("") is False
 

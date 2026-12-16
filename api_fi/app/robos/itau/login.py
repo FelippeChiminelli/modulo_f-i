@@ -4,6 +4,7 @@ Algumas contas têm o "código de uso único" (autenticador) ligado: depois da s
 pede o código em vez de abrir o portal. As outras entram direto.
 """
 
+import re
 import time
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -140,14 +141,50 @@ def _simulador_depois_do_codigo(pagina: Page, quadro, simulador) -> bool:
 
 def _abrir_depois_do_reload(pagina: Page) -> bool:
     _recarregar(pagina)
-    if _esperar_simulador(pagina, espera_ms=15_000):
+    _fechar_bloqueio(pagina)
+    if _esperar_simulador(pagina, espera_ms=8_000):
         return True
-    bloqueio = bloqueio_de_cadastro(_texto_do_login(pagina) + " " + _texto_da_pagina(pagina))
-    if bloqueio:
-        raise CadastroLoja(bloqueio)
+    try:
+        pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=15_000)
+    except ErroPlaywright:
+        pass
+    _fechar_bloqueio(pagina)
+    if _esperar_simulador(pagina, espera_ms=12_000):
+        return True
+    if _bloqueio_visivel(pagina):
+        raise CadastroLoja(_FRASE_BLOQUEIO)
     raise ErroRobo(
         "O Itaú não abriu o simulador depois do código. "
         "Simule de novo e digite o código quando o card pedir."
+    )
+
+
+def _bloqueio_visivel(pagina: Page) -> bool:
+    return _visivel(pagina.get_by_text(re.compile(r"acesso foi bloqueado", re.I)))
+
+
+def _fechar_bloqueio(pagina: Page) -> None:
+    """O X só fecha o aviso. "Salvar alterações" pediria CPF e nascimento do login."""
+    if not _bloqueio_visivel(pagina):
+        return
+    fechar = pagina.get_by_role("button", name=re.compile(r"fechar|close", re.I))
+    if _visivel(fechar):
+        try:
+            fechar.first.click(force=True, timeout=2_000)
+        except ErroPlaywright:
+            pass
+    if not _bloqueio_visivel(pagina):
+        return
+    pagina.evaluate(
+        """() => {
+            for (const el of document.querySelectorAll('div, section')) {
+                const texto = el.innerText || '';
+                if (texto.includes('acesso foi bloqueado') && texto.length < 900) {
+                    el.remove();
+                    return;
+                }
+            }
+        }"""
     )
 
 
@@ -156,13 +193,6 @@ def _recarregar(pagina: Page) -> None:
         pagina.reload(wait_until="domcontentloaded", timeout=15_000)
     except ErroPlaywright:
         pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=15_000)
-
-
-def _texto_da_pagina(pagina: Page) -> str:
-    try:
-        return " ".join(pagina.locator("body").inner_text(timeout=2_000).split())[:300]
-    except ErroPlaywright:
-        return ""
 
 
 def _codigo_recusado(quadro) -> bool:
