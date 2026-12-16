@@ -204,3 +204,8 @@ def test_frase_vermelha_de_senha_invalida_e_recusa_de_login():
     assert frase_login_recusado("Usuário e/ou senha inválido(s)") == "Usuário e/ou senha inválido(s)."
     assert frase_login_recusado("Esqueci minha senha") is None
     assert frase_login_recusado(None, "Bem-vindo ao sistema") is None
+
+
+def test_credencial_expirada_nao_repete_o_contato_do_aviso():
+    aviso = "Suas credenciais encontram-se expiradas. Enviamos um email para a@b.com e um SMS para 11999999999"
+    assert frase_login_recusado(aviso) == "Suas credenciais encontram-se expiradas."

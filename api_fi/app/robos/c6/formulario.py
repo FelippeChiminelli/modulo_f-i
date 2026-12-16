@@ -1,5 +1,6 @@
 """Etapa 1 do C6 (cliente e veículo) e leitura da etapa 2. Não segue para a proposta."""
 
+import re
 import time
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -13,7 +14,11 @@ from app.robos.tela import aviso_visivel, ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
 from app.robos.valores import celular_nacional
 
-ESPERA_PLACA_S = 20
+ESPERA_PLACA_S = 60
+_RECUSA_PLACA = re.compile(
+    r"placa.{0,50}(?:n[aã]o encontr|n[aã]o localiz|inv[aá]lid)|ve[ií]culo.{0,50}n[aã]o encontr",
+    re.IGNORECASE,
+)
 ESPERA_SIMULACAO_S = 60
 ESPERA_SEGUROS_S = 15
 # Depois do modelo, o C6 ainda pode colocar a FIPE no valor do veículo; digitar antes faz o valor ser trocado.
@@ -82,17 +87,51 @@ def _escolher_uf(pagina: Page, uf: str) -> None:
     pagina.get_by_role("option", name=uf.upper(), exact=True).click()
 
 
+def decisao_da_placa(modelo: str, marca: str, recusa: str | None) -> str:
+    """'pronto' quando o modelo chegou. A marca sozinha ainda é a busca em andamento."""
+    if modelo.strip():
+        return "pronto"
+    if recusa and not marca.strip():
+        return "recusada"
+    return "esperar"
+
+
 def _informar_placa(pagina: Page, placa: str) -> None:
     _barrar_celular_em_uso(pagina)
     digitar_texto(pagina.locator(s.PLACA), placa, "Placa")
     modelo = pagina.locator(s.MODELO)
+    marca = pagina.locator(s.MARCA)
     limite = time.monotonic() + ESPERA_PLACA_S
     while time.monotonic() < limite:
-        if modelo.input_value().strip():
+        decisao = decisao_da_placa(_valor(modelo), _valor(marca), _recusa_da_placa(pagina))
+        if decisao == "pronto":
             pagina.wait_for_timeout(ESPERA_FIPE_MS)
             return
+        if decisao == "recusada":
+            falha = ErroRobo(o.placa_nao_encontrada("O C6"))
+            falha.mensagem_banco = _recusa_da_placa(pagina)
+            raise falha
         pagina.wait_for_timeout(300)
     raise ErroRobo(o.placa_nao_encontrada("O C6"))
+
+
+def _valor(campo) -> str:
+    if campo.count() == 0:
+        return ""
+    try:
+        return campo.input_value().strip()
+    except ErroPlaywright:
+        try:
+            return " ".join(campo.first.inner_text().split())
+        except ErroPlaywright:
+            return ""
+
+
+def _recusa_da_placa(pagina: Page) -> str | None:
+    texto = _erros_de_campo(pagina)
+    if texto and _RECUSA_PLACA.search(texto):
+        return texto
+    return None
 
 
 def _informar_valores(pagina: Page, pedido: PedidoSimulacao) -> None:

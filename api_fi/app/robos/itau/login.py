@@ -70,6 +70,8 @@ def _informar_codigo(pagina: Page, pedir_codigo: PedirCodigo) -> bool:
             raise ErroRobo("O Itaú pediu o código do aplicativo autenticador e ele não foi digitado em até 2 minutos. Simule de novo e digite o código quando o card do Itaú pedir.")
         quadro.locator(s.CODIGO_USO_UNICO).fill(codigo)
         quadro.locator(s.BOTAO_ENTRAR).click()
+        # O campo esvazia assim que o clique sai. Olhar o erro nesse instante pedia o código de novo.
+        pagina.wait_for_timeout(1_500)
         limite = time.monotonic() + ESPERA_CODIGO_MS / 1000
         while time.monotonic() < limite:
             if simulador.is_visible():
@@ -78,16 +80,32 @@ def _informar_codigo(pagina: Page, pedir_codigo: PedirCodigo) -> bool:
                 break
             pagina.wait_for_timeout(500)
         else:
-            return False
+            raise ErroRobo(
+                "O Itaú não abriu o simulador depois do código. "
+                "Simule de novo e digite o código quando o card pedir."
+            )
         aviso = "O Itaú recusou o código. Digite o código novo que aparece no aplicativo."
     raise ErroRobo("O Itaú recusou o código do aplicativo autenticador duas vezes. Simule de novo e digite o código que estiver aparecendo no aplicativo na hora.")
+
+
+def codigo_foi_recusado(texto_erro: str | None, campo_vazio: bool) -> bool:
+    """Só a frase de código inválido. Um alerta vazio, ou o campo ainda preenchido, não é recusa."""
+    if not campo_vazio or not texto_erro:
+        return False
+    baixo = texto_erro.casefold()
+    return any(trecho in baixo for trecho in ("inválid", "invalido", "invalid", "incorret", "expirad"))
 
 
 def _codigo_recusado(quadro) -> bool:
     """O Keycloak recarrega a tela com o aviso e o campo vazio; antes disso o aviso antigo ainda aparece."""
     try:
         campo = quadro.locator(s.CODIGO_USO_UNICO)
-        return _visivel(quadro.locator(s.ERRO_LOGIN)) and campo.input_value(timeout=1_000) == ""
+        if not _visivel(campo) or campo.input_value(timeout=1_000) != "":
+            return False
+        erro = quadro.locator("#input-error")
+        if not _visivel(erro):
+            return False
+        return codigo_foi_recusado(erro.inner_text(timeout=1_000), True)
     except ErroPlaywright:
         return False
 

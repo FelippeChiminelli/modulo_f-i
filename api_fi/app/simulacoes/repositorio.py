@@ -106,11 +106,16 @@ def devolver_para_fila(simulacao_id: str) -> None:
 
 
 def aguardar_codigo(simulacao_id: str, aviso: str | None) -> bool:
-    """Pede ao vendedor o código do banco. O relógio zera para a espera não contar como travamento."""
+    """Pede ao vendedor o código do banco. O relógio zera para a espera não contar como travamento.
+
+    O status continua processando: a fila só reserva outra simulação do mesmo login, e só conta
+    a vaga do vendedor, olhando esse status. Se virasse aguardando_codigo, outro banco ocupava
+    a vaga e, na volta, o Itaú começava o login de novo e pedia o código outra vez.
+    """
     resultado = (
         get_supabase()
         .table("fi_simulacoes")
-        .update({"status": "aguardando_codigo", "resultado": {"aviso_codigo": aviso}, "iniciado_em": _agora()})
+        .update({"status": "processando", "resultado": {"aviso_codigo": aviso}, "iniciado_em": _agora()})
         .eq("id", simulacao_id)
         .in_("status", ["processando", "aguardando_codigo"])
         .execute()

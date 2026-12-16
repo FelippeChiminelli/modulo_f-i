@@ -12,7 +12,6 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 
 from app.robos import orientacao as o
 from app.robos import sessoes
-from app.robos.datas import digitos_nascimento
 from app.robos.bv import seletores as s
 from app.robos.bv.leitura import (
     com_aviso_do_portal,
@@ -20,6 +19,7 @@ from app.robos.bv.leitura import (
     ler_resultado_aprovado,
     ler_resultado_reprovado,
 )
+from app.robos.bv.nascimento import data_em_branco, informar_nascimento
 from app.robos.modelos import (
     ErroRobo,
     PedidoSimulacao,
@@ -123,24 +123,17 @@ def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
     campo = pagina.locator(s.CPF)
     with pagina.expect_response(lambda r: s.API_PRE_SIMULACAO in r.url):
         _digitar_e_sair(campo, re.sub(r"\D", "", pedido.cpf))
-    _informar_nascimento(pagina, pedido.data_nascimento)
-    _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise", erro=PortalIndisponivel)
+    informar_nascimento(pagina, pedido.data_nascimento, _digitar_e_sair)
+    try:
+        _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise", erro=PortalIndisponivel)
+    except PortalIndisponivel:
+        if data_em_branco(pagina):
+            raise ErroRobo(
+                "O BV pediu a data de nascimento e o campo continuou em branco. "
+                "Confira a data no lead e simule de novo."
+            )
+        raise
     _fechar_historico(pagina)
-
-
-def _informar_nascimento(pagina: Page, data: str | None) -> None:
-    """Sem a data, a placa fica bloqueada e o robô esperava a pré-análise do veículo."""
-    campo = pagina.get_by_placeholder("DD/MM/AAAA")
-    if campo.count() == 0:
-        campo = pagina.get_by_role("textbox", name=re.compile(r"data de nascimento", re.IGNORECASE))
-    if campo.count() == 0 or not campo.first.is_visible():
-        return
-    if not data:
-        raise ErroRobo(o.falta_do_cliente("O BV", "a data de nascimento"))
-    digitos = digitos_nascimento(data)
-    if re.sub(r"\D", "", campo.first.input_value() or "") == digitos:
-        return
-    _digitar_e_sair(campo.first, digitos)
 
 
 def _preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:

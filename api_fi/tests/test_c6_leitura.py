@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.robos.c6.formulario import decisao_da_placa
 from app.robos.c6.leitura import frase_celular_em_uso, limites_da_entrada, ler_ofertas
 from app.robos.modelos import ErroRobo
 
@@ -132,3 +133,10 @@ def test_celular_em_uso_nao_e_queda_do_portal():
 def test_sem_parcelas_e_sem_recusa_e_erro():
     with pytest.raises(ErroRobo):
         ler_ofertas("Simulação e Proposta 2 de 3 CONTINUAR")
+
+
+def test_marca_aparecendo_ainda_espera_o_modelo():
+    assert decisao_da_placa("TIIDA", "NISSAN", None) == "pronto"
+    assert decisao_da_placa("", "NISSAN", None) == "esperar"
+    assert decisao_da_placa("", "NISSAN", "Placa não encontrada") == "esperar"
+    assert decisao_da_placa("", "", "Placa não encontrada") == "recusada"

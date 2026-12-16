@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from app.robos.itau.leitura import ler_condicoes, ler_recusa, recusa_do_cliente
+from app.robos.itau.login import codigo_foi_recusado
 from app.robos.itau.veiculo import aviso_novo
 
 TEXTO = (
@@ -121,3 +122,10 @@ def test_aviso_vazio_ou_antigo_nao_encerra_a_busca():
 
 def test_aviso_novo_e_a_mensagem_do_banco():
     assert aviso_novo("Veículo não localizado.", None) == "Veículo não localizado."
+
+
+def test_so_a_frase_de_codigo_invalido_pede_de_novo():
+    assert codigo_foi_recusado("Código inválido", True) is True
+    assert codigo_foi_recusado("", True) is False
+    assert codigo_foi_recusado("Código inválido", False) is False
+    assert codigo_foi_recusado("Digite o código de uso único", True) is False

@@ -27,7 +27,9 @@ _RECUSA_LOGIN = re.compile(
     r"usu[aá]rio e/?ou senha inv[aá]lid|usu[aá]rio ou senha inv[aá]lid",
     re.IGNORECASE,
 )
+_CREDENCIAL_EXPIRADA = re.compile(r"credenciais encontram-se expiradas", re.IGNORECASE)
 _FRASE_LOGIN_RECUSADO = "Usuário e/ou senha inválido(s)."
+_FRASE_CREDENCIAL_EXPIRADA = "Suas credenciais encontram-se expiradas."
 
 
 def simular(
@@ -89,27 +91,33 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     except ErroPlaywright as erro:
         recusa = frase_login_recusado(aviso_visivel(pagina, s.AVISOS), _texto_da_recusa(pagina))
         if recusa:
-            falha = CredencialInvalida("Usuário ou senha recusados pelo Safra")
+            falha = CredencialInvalida(recusa)
             falha.mensagem_banco = recusa
             raise falha from erro
-        raise PortalIndisponivel("O Safra não abriu a área logada") from erro
+        raise PortalIndisponivel("O Safra não entrou na área logada") from erro
 
 
 def frase_login_recusado(*textos: str | None) -> str | None:
-    """A frase vermelha do Turbo não usa os seletores de alerta; o texto da tela também vale."""
-    if any(texto and _RECUSA_LOGIN.search(texto) for texto in textos):
+    """A frase vermelha do Turbo não usa os seletores de alerta; o texto da tela também vale.
+    A frase fixa não leva o e-mail nem o celular que o banco mostra no aviso de senha vencida."""
+    juntos = " ".join(texto for texto in textos if texto)
+    if _CREDENCIAL_EXPIRADA.search(juntos):
+        return _FRASE_CREDENCIAL_EXPIRADA
+    if _RECUSA_LOGIN.search(juntos):
         return _FRASE_LOGIN_RECUSADO
     return None
 
 
 def _texto_da_recusa(pagina: Page) -> str | None:
-    try:
-        alvo = pagina.get_by_text(_RECUSA_LOGIN).first
-        if not alvo.is_visible():
-            return None
-        return " ".join(alvo.inner_text(timeout=2_000).split())
-    except ErroPlaywright:
-        return None
+    for padrao in (_CREDENCIAL_EXPIRADA, _RECUSA_LOGIN):
+        try:
+            alvo = pagina.get_by_text(padrao).first
+            if not alvo.is_visible():
+                continue
+            return " ".join(alvo.inner_text(timeout=2_000).split())
+        except ErroPlaywright:
+            continue
+    return None
 
 
 def _abrir_simulador(pagina: Page) -> None:
