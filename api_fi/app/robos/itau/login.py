@@ -142,6 +142,7 @@ def _simulador_depois_do_codigo(pagina: Page, quadro, simulador) -> bool:
 def _abrir_depois_do_reload(pagina: Page) -> bool:
     _recarregar(pagina)
     _fechar_bloqueio(pagina)
+    _fechar_aviso_do_portal(pagina)
     if _esperar_simulador(pagina, espera_ms=8_000):
         return True
     try:
@@ -149,6 +150,7 @@ def _abrir_depois_do_reload(pagina: Page) -> bool:
     except ErroPlaywright:
         pass
     _fechar_bloqueio(pagina)
+    _fechar_aviso_do_portal(pagina)
     if _esperar_simulador(pagina, espera_ms=12_000):
         return True
     if _bloqueio_visivel(pagina):
@@ -159,33 +161,42 @@ def _abrir_depois_do_reload(pagina: Page) -> bool:
     )
 
 
+def _fechar_aviso_do_portal(pagina: Page) -> None:
+    """Outro aviso do Itaú logado, com X e "ok, entendi". Não é etapa de proposta."""
+    aviso = pagina.get_by_text(re.compile(r"ok,?\s*entendi", re.I))
+    if not _visivel(aviso):
+        return
+    try:
+        aviso.first.click(force=True, timeout=2_000)
+    except ErroPlaywright:
+        pass
+
+
 def _bloqueio_visivel(pagina: Page) -> bool:
     return _visivel(pagina.get_by_text(re.compile(r"acesso foi bloqueado", re.I)))
 
 
 def _fechar_bloqueio(pagina: Page) -> None:
-    """O X só fecha o aviso. "Salvar alterações" pediria CPF e nascimento do login."""
-    if not _bloqueio_visivel(pagina):
-        return
-    fechar = pagina.get_by_role("button", name=re.compile(r"fechar|close", re.I))
-    if _visivel(fechar):
-        try:
-            fechar.first.click(force=True, timeout=2_000)
-        except ErroPlaywright:
-            pass
+    """O X do aviso. "Salvar alterações" pediria CPF e nascimento do login e não é clicado."""
     if not _bloqueio_visivel(pagina):
         return
     pagina.evaluate(
         """() => {
-            for (const el of document.querySelectorAll('div, section')) {
-                const texto = el.innerText || '';
-                if (texto.includes('acesso foi bloqueado') && texto.length < 900) {
-                    el.remove();
-                    return;
-                }
+            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
+                /acesso foi bloqueado/i.test(el.innerText || '') && (el.innerText || '').length < 180
+            );
+            let caixa = titulo;
+            for (let i = 0; i < 10 && caixa; i += 1) {
+                const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
+                    const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
+                    return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
+                });
+                if (x) { x.click(); return; }
+                caixa = caixa.parentElement;
             }
         }"""
     )
+    pagina.wait_for_timeout(500)
 
 
 def _recarregar(pagina: Page) -> None:

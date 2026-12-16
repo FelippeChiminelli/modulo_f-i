@@ -217,18 +217,28 @@ def _dispensar_entrada_minima(pagina: Page) -> str:
         texto = " ".join(pagina.locator("body").inner_text(timeout=2_000).split())
     except ErroPlaywright:
         texto = ""
-    entendi = pagina.get_by_text(re.compile(r"^\s*entendi\s*$", re.I))
-    if _visivel(entendi):
-        entendi.last.click(force=True, timeout=3_000)
+    pagina.evaluate(
+        """() => {
+            const botao = [...document.querySelectorAll('button, a, div, span')].find(el =>
+                /^\\s*entendi\\s*$/i.test((el.innerText || '').trim()) && el.getClientRects().length
+            );
+            if (botao) botao.click();
+        }"""
+    )
     if _visivel(aviso):
         pagina.evaluate(
             """() => {
-                for (const el of document.querySelectorAll('div, section')) {
-                    const texto = el.innerText || '';
-                    if (texto.includes('abaixo do mínimo') && texto.includes('ENTENDI') && texto.length < 800) {
-                        el.remove();
-                        return;
-                    }
+                const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
+                    /abaixo do m[ií]nimo/i.test(el.innerText || '') && (el.innerText || '').length < 80
+                );
+                let caixa = titulo;
+                for (let i = 0; i < 8 && caixa; i += 1) {
+                    const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
+                        const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
+                        return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
+                    });
+                    if (x) { x.click(); return; }
+                    caixa = caixa.parentElement;
                 }
             }"""
         )
