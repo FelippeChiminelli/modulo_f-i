@@ -24,9 +24,7 @@ _FRASE_BLOQUEIO = "Seu acesso foi bloqueado, por favor atualize seus dados para 
 
 def entrar(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None = None) -> None:
     for marca in _AVISOS_COM_X:
-        pagina.add_locator_handler(
-            pagina.get_by_text(marca).first, lambda *_, m=marca: clicar_x_do_aviso(pagina, m)
-        )
+        pagina.add_locator_handler(pagina.get_by_text(marca).first, lambda *_: _fechar_avisos(pagina))
     _abrir_portal(pagina, usuario, senha, pedir_codigo)
     _fechar_avisos(pagina)
 
@@ -174,10 +172,35 @@ def _fechar_avisos(pagina: Page) -> None:
     """Os avisos vêm empilhados (comissão por cima do bloqueio). Fecha pelo X até não sobrar
     nenhum. "ok, entendi" e "Salvar alterações" não são clicados."""
     for _ in range(4):
-        fechou = [clicar_x_do_aviso(pagina, marca) for marca in _AVISOS_COM_X]
-        if not any(fechou):
+        if not _aviso_aberto(pagina):
             return
+        if not _fechar_dialogo_de_cima(pagina):
+            if not any([clicar_x_do_aviso(pagina, marca) for marca in _AVISOS_COM_X]):
+                return
         pagina.wait_for_timeout(500)
+
+
+def _aviso_aberto(pagina: Page) -> bool:
+    return any(_visivel(pagina.get_by_text(marca).first) for marca in _AVISOS_COM_X)
+
+
+def _fechar_dialogo_de_cima(pagina: Page) -> bool:
+    """O último diálogo aberto fica por cima e cobre o X dos de baixo."""
+    botoes = pagina.locator(s.FECHAR_DIALOGO)
+    try:
+        abertos = [b for b in botoes.all() if b.is_visible()]
+        if not abertos:
+            return False
+        antes = len(abertos)
+        abertos[-1].click(timeout=3_000)
+        limite = time.monotonic() + 3
+        while time.monotonic() < limite:
+            if sum(1 for b in botoes.all() if b.is_visible()) < antes:
+                return True
+            pagina.wait_for_timeout(200)
+    except ErroPlaywright:
+        return False
+    return False
 
 
 def _bloqueio_visivel(pagina: Page) -> bool:
@@ -197,10 +220,9 @@ def _codigo_recusado(quadro) -> bool:
         campo = quadro.locator(s.CODIGO_USO_UNICO)
         if not _visivel(campo) or campo.input_value(timeout=1_000) != "":
             return False
-        erro = quadro.locator("#input-error")
-        if not _visivel(erro):
-            return False
-        return codigo_foi_recusado(erro.inner_text(timeout=1_000), True)
+        # O id do aviso muda com a versão do Keycloak ("input-error", "input-error-otp-code").
+        texto = quadro.locator("body").inner_text(timeout=1_000)
+        return codigo_foi_recusado(texto, True)
     except ErroPlaywright:
         return False
 

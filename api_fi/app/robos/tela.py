@@ -101,6 +101,10 @@ def clicar_x_do_aviso(pagina: Page, marca: re.Pattern[str]) -> bool:
     return False
 
 
+# O aviso que está fechando some no meio da medida; sem limite, ela espera os 30s padrão da página.
+_MEDIDA_MS = 1_000
+
+
 def _menor_visivel(titulo: Locator) -> Locator | None:
     """O texto do aviso também está nos pais. O menor é o rótulo, não a página inteira."""
     melhor = None
@@ -113,7 +117,7 @@ def _menor_visivel(titulo: Locator) -> Locator | None:
         try:
             if not elemento.is_visible():
                 continue
-            caixa = elemento.bounding_box()
+            caixa = elemento.bounding_box(timeout=_MEDIDA_MS)
         except ErroPlaywright:
             continue
         if caixa and 0 < caixa["width"] < menor:
@@ -123,13 +127,16 @@ def _menor_visivel(titulo: Locator) -> Locator | None:
 
 
 def _caixa_do_aviso(titulo: Locator) -> dict[str, float] | None:
-    base = titulo.bounding_box()
+    try:
+        base = titulo.bounding_box(timeout=_MEDIDA_MS)
+    except ErroPlaywright:
+        return None
     escolhida = None
     no = titulo
     for _ in range(8):
         no = no.locator("xpath=..")
         try:
-            caixa = no.bounding_box()
+            caixa = no.bounding_box(timeout=_MEDIDA_MS)
         except ErroPlaywright:
             break
         if not caixa or not base or caixa["width"] > 900 or caixa["height"] > 800:
@@ -155,6 +162,8 @@ def _cantos_do_x(pagina: Page, caixa: dict[str, float]) -> list[tuple[float, flo
 
 _JS_CANTOS_DO_X = """(caixa) => {
     const proibido = /entendi|continuar|confirmar|salvar/i;
+    // Ícone de fonte (Material): o texto "close" é desenhado como X.
+    const nomeDoX = /^(close|clear|fechar|x|×|✕)$/i;
     const esquerda = caixa.x + caixa.width * 0.6, direita = caixa.x + caixa.width;
     const topo = caixa.y, base = caixa.y + caixa.height * 0.45;
     const noPonto = (px, py) => {
@@ -181,7 +190,8 @@ _JS_CANTOS_DO_X = """(caixa) => {
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
         if (cx < esquerda || cx > direita || cy < topo || cy > base) continue;
         const texto = (el.innerText || el.textContent || '').trim();
-        if (texto.length > 2 || proibido.test(el.getAttribute('aria-label') || '')) continue;
+        if (texto.length > 2 && !nomeDoX.test(texto)) continue;
+        if (proibido.test(el.getAttribute('aria-label') || '')) continue;
         const acima = noPonto(cx, cy);
         if (!acima) continue;
         const pequeno = acima.getBoundingClientRect().width <= 56;

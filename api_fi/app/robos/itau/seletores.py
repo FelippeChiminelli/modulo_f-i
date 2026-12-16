@@ -12,6 +12,8 @@ CODIGO_USO_UNICO = "#otp"
 ERRO_LOGIN = "#input-error, .kc-feedback-text"
 
 BOTAO_SIMULADOR = "Novo Simulador PF"
+# O X (sem texto) dos avisos da home: comissão, bloqueio de cadastro.
+FECHAR_DIALOGO = "mat-dialog-container .dialog-header-close"
 CPF = "[data-cy='client-document']"
 BOTAO_CONTINUAR = "Continuar"
 
