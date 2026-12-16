@@ -9,8 +9,6 @@ import time
 
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
-from playwright.sync_api import TimeoutError as TempoEsgotado
-
 from app.robos import orientacao as o
 from app.robos.itau import seletores as s
 from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedirCodigo, PortalIndisponivel
@@ -25,6 +23,10 @@ _FRASE_BLOQUEIO = "Seu acesso foi bloqueado, por favor atualize seus dados para 
 
 
 def entrar(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None = None) -> None:
+    for marca in _AVISOS_COM_X:
+        pagina.add_locator_handler(
+            pagina.get_by_text(marca).first, lambda *_, m=marca: clicar_x_do_aviso(pagina, m)
+        )
     _abrir_portal(pagina, usuario, senha, pedir_codigo)
     _fechar_avisos(pagina)
 
@@ -146,14 +148,12 @@ def _simulador_depois_do_codigo(pagina: Page, quadro, simulador) -> bool:
 
 def _abrir_depois_do_reload(pagina: Page) -> bool:
     _recarregar(pagina)
-    _fechar_avisos(pagina)
     if _esperar_simulador(pagina, espera_ms=8_000):
         return True
     try:
         pagina.goto(s.URL_INICIO, wait_until="domcontentloaded", timeout=15_000)
     except ErroPlaywright:
         pass
-    _fechar_avisos(pagina)
     if _esperar_simulador(pagina, espera_ms=12_000):
         return True
     if _bloqueio_visivel(pagina):
@@ -213,11 +213,16 @@ def _visivel(campo) -> bool:
 
 
 def _esperar_simulador(pagina: Page, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
-    try:
-        pagina.get_by_role("button", name=s.BOTAO_SIMULADOR).wait_for(timeout=espera_ms)
-        return True
-    except TempoEsgotado:
-        return False
+    """Os avisos de comissão e de bloqueio abrem segundos depois da home: fecha pelo X
+    enquanto espera o botão do simulador."""
+    simulador = pagina.get_by_role("button", name=s.BOTAO_SIMULADOR)
+    limite = time.monotonic() + espera_ms / 1000
+    while time.monotonic() < limite:
+        if _visivel(simulador):
+            return True
+        _fechar_avisos(pagina)
+        pagina.wait_for_timeout(500)
+    return False
 
 
 def _recusa_login(pagina: Page) -> Exception:

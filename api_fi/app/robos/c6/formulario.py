@@ -168,7 +168,20 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
 
 
 def _ler_etapa_2(pagina: Page) -> str:
-    aviso = _dispensar_entrada_minima(pagina)
+    """O aviso de entrada mínima só abre depois do "Carregando": o handler fecha pelo X
+    na hora em que ele cobrir um clique."""
+    avisos: list[str] = []
+    titulo = pagina.get_by_text(_ENTRADA_MINIMA).first
+    pagina.add_locator_handler(titulo, lambda *_: avisos.append(_dispensar_entrada_minima(pagina)))
+    try:
+        paineis = _ler_paineis(pagina)
+    finally:
+        pagina.remove_locator_handler(titulo)
+    aviso = next((a for a in avisos if a), "")
+    return f"{aviso}\n{paineis}"
+
+
+def _ler_paineis(pagina: Page) -> str:
     pagina.get_by_text(s.CUSTOS, exact=True).wait_for(state="visible")
     try:
         pagina.wait_for_load_state("networkidle", timeout=10_000)
@@ -180,7 +193,7 @@ def _ler_etapa_2(pagina: Page) -> str:
     principal = _principal_com_seguros(pagina, custos)
     vencimento = pagina.locator("[formcontrolname=dataDeVencimento]").input_value()
     retorno = ler_painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value(), s.FECHAR)
-    return f"{aviso}\n{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}\n{_marcadores(pagina)}"
+    return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}\n{_marcadores(pagina)}"
 
 
 def _marcadores(pagina: Page) -> str:
@@ -208,16 +221,16 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
         pagina.wait_for_timeout(500)
 
 
+_ENTRADA_MINIMA = re.compile(r"abaixo do m[ií]nimo", re.I)
+
+
 def _dispensar_entrada_minima(pagina: Page) -> str:
     """O X fecha o aviso de entrada mínima. ENTENDI e CONTINUAR não são clicados."""
-    marca = re.compile(r"abaixo do m[ií]nimo", re.I)
-    if not _visivel(pagina.get_by_text(marca)):
-        return ""
     try:
         texto = " ".join(pagina.locator("body").inner_text(timeout=2_000).split())
     except ErroPlaywright:
         texto = ""
-    clicar_x_do_aviso(pagina, marca)
+    clicar_x_do_aviso(pagina, _ENTRADA_MINIMA)
     return texto if nota_entrada_ajustada(texto) else ""
 
 
