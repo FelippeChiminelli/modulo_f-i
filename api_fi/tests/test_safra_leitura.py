@@ -13,6 +13,7 @@ from app.robos.safra.versao import (
     indice_na_lista,
     opcoes_reais,
     sem_espacos,
+    resolver_versao_em_branco,
     versao_para_escolher,
 )
 
@@ -150,6 +151,13 @@ def test_versao_da_api_abreviada_acha_a_unica_parecida_na_lista():
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V A4P COM AG") == 3
     assert indice_na_lista(lista, "PREMIER 1.0 TB 12V AT64P BAS AG") == 0
     assert indice_na_lista(lista, "LT 1.0 TB 12V A4P COM AG") is None
+
+
+def test_versao_em_branco_abre_a_escolha_no_crm():
+    assert resolver_versao_em_branco(True, ["BAS AG", "COM AG"]) == "perguntar"
+    assert resolver_versao_em_branco(True, ["SÓ UMA"]) == "perguntar"
+    assert resolver_versao_em_branco(True, []) == "vazia"
+    assert resolver_versao_em_branco(False, ["BAS AG"]) == "seguir"
 
 
 def test_um_veiculo_na_api_ainda_abre_a_lista_com_essa_dica():

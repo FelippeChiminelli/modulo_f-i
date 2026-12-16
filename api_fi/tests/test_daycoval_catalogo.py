@@ -1,6 +1,7 @@
 import pytest
 
 from app.robos.daycoval.catalogo import escolher, texto_combustivel
+from app.robos.daycoval.formulario import valor_ja_escolhido
 from app.robos.modelos import ErroRobo, VersaoAmbigua
 
 MODELOS = ["Frontier", "KICKS", "MARCH", "Sentra", "VERSA"]
@@ -9,6 +10,12 @@ VERSOES = [
     "SL 1.6 16V FlexStar 5p Aut.",
     "SV 1.6 16V FlexStar 5p Aut.",
 ]
+
+
+def test_origem_ja_preenchida_nao_e_selecione():
+    assert valor_ja_escolhido("000759 - ORIGEM DA LOJA") is True
+    assert valor_ja_escolhido("Selecione") is False
+    assert valor_ja_escolhido("") is False
 
 
 def test_escolhe_o_modelo_citado_na_descricao_do_estoque():

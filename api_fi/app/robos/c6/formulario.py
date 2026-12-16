@@ -8,7 +8,7 @@ from playwright.sync_api import Page
 
 from app.robos import orientacao as o
 from app.robos.c6 import seletores as s
-from app.robos.c6.leitura import frase_celular_em_uso
+from app.robos.c6.leitura import frase_celular_em_uso, nota_entrada_ajustada
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.tela import aviso_visivel, ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
@@ -168,6 +168,7 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
 
 
 def _ler_etapa_2(pagina: Page) -> str:
+    aviso = _dispensar_entrada_minima(pagina)
     pagina.get_by_text(s.CUSTOS, exact=True).wait_for(state="visible")
     try:
         pagina.wait_for_load_state("networkidle", timeout=10_000)
@@ -179,7 +180,7 @@ def _ler_etapa_2(pagina: Page) -> str:
     principal = _principal_com_seguros(pagina, custos)
     vencimento = pagina.locator("[formcontrolname=dataDeVencimento]").input_value()
     retorno = ler_painel(pagina, s.LOJISTA, lambda: pagina.locator(s.RETORNO).input_value(), s.FECHAR)
-    return f"{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}\n{_marcadores(pagina)}"
+    return f"{aviso}\n{principal}\nVencimento: {vencimento}\n{custos}\nRetorno: {retorno}\n{_marcadores(pagina)}"
 
 
 def _marcadores(pagina: Page) -> str:
@@ -205,6 +206,20 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
         if not esperado or (resumo and resumo.groups() == esperado.groups()) or time.monotonic() > limite:
             return principal
         pagina.wait_for_timeout(500)
+
+
+def _dispensar_entrada_minima(pagina: Page) -> str:
+    """O diálogo cobre a etapa 2. ENTENDI só fecha o aviso; CONTINUAR segue para a proposta."""
+    dialogo = pagina.locator("mat-dialog-container, [role=dialog]").filter(
+        has_text=re.compile(r"abaixo do m[ií]nimo", re.I)
+    )
+    if not _visivel(dialogo):
+        return ""
+    texto = " ".join(dialogo.first.inner_text().split())
+    botao = dialogo.get_by_role("button", name=re.compile(r"^\s*entendi\s*$", re.I))
+    if _visivel(botao):
+        botao.first.click()
+    return texto if nota_entrada_ajustada(texto) else ""
 
 
 def _liberar_carregamento(pagina: Page) -> None:

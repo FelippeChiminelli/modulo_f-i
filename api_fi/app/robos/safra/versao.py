@@ -3,9 +3,10 @@
 import re
 import time
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
-from app.robos.modelos import PortalIndisponivel, VersaoAmbigua
+from app.robos.modelos import ErroRobo, PortalIndisponivel, VersaoAmbigua
 
 ABRIR = "#versao .ng-select-container"
 OPCAO = ".ng-dropdown-panel .ng-option"
@@ -36,7 +37,9 @@ def escolher_versao(pagina: Page, versao: str | None) -> str:
             indice = indice_escolhido(vistas, versao)
             if indice is not None:
                 opcoes.nth(indice).click()
-                return vistas[indice]
+                pagina.wait_for_timeout(400)
+                if not versao_em_branco(pagina):
+                    return vistas[indice]
             pagina.wait_for_timeout(300)
         pagina.keyboard.press("Escape")
         if opcoes_reais(vistas) and ja_viu_opcoes:
@@ -46,6 +49,57 @@ def escolher_versao(pagina: Page, versao: str | None) -> str:
     if reais:
         raise VersaoAmbigua(reais)
     raise PortalIndisponivel("O Safra não abriu a lista de versões.")
+
+
+def versao_em_branco(pagina: Page) -> bool:
+    """O ng-select segue em "Selecione" quando o clique não gravou a versão."""
+    campo = pagina.locator("#versao")
+    if campo.count() == 0:
+        return False
+    valor = campo.locator(".ng-value-label")
+    try:
+        if valor.count() > 0 and valor.first.is_visible():
+            texto = " ".join(valor.first.inner_text().split()).casefold()
+            return not texto or "selecione" in texto
+    except ErroPlaywright:
+        pass
+    try:
+        texto = " ".join(campo.inner_text().split()).casefold()
+    except ErroPlaywright:
+        return False
+    return "selecione" in texto
+
+
+def resolver_versao_em_branco(em_branco: bool, opcoes: list[str]) -> str:
+    """seguir, perguntar (o CRM abre a escolha) ou vazia (a lista não carregou)."""
+    if not em_branco:
+        return "seguir"
+    if opcoes:
+        return "perguntar"
+    return "vazia"
+
+
+def pedir_versao_se_em_branco(pagina: Page, alternativas: list[str] | None = None) -> None:
+    """A frase antiga mandava escolher no Aucta sem mudar o status para aguardando_versao."""
+    if not versao_em_branco(pagina):
+        return
+    opcoes = listar_opcoes(pagina) or opcoes_reais(alternativas or [])
+    if resolver_versao_em_branco(True, opcoes) == "perguntar":
+        raise VersaoAmbigua(opcoes)
+    raise ErroRobo("O Safra não carregou as versões do veículo. Confira a placa e simule de novo.")
+
+
+def listar_opcoes(pagina: Page) -> list[str]:
+    pagina.keyboard.press("Escape")
+    try:
+        pagina.locator(ABRIR).click(timeout=3_000)
+        painel = pagina.locator(OPCAO)
+        painel.first.wait_for(state="visible", timeout=3_000)
+        vistas = [" ".join(texto.split()) for texto in painel.all_inner_texts()]
+    except ErroPlaywright:
+        vistas = []
+    pagina.keyboard.press("Escape")
+    return opcoes_reais(vistas)
 
 
 def opcoes_reais(vistas: list[str]) -> list[str]:

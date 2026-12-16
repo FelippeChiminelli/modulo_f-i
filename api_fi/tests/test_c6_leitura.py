@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.robos.c6.formulario import decisao_da_placa
-from app.robos.c6.leitura import frase_celular_em_uso, limites_da_entrada, ler_ofertas
+from app.robos.c6.leitura import frase_celular_em_uso, limites_da_entrada, ler_ofertas, nota_entrada_ajustada
 from app.robos.modelos import ErroRobo
 
 TELA = """
@@ -31,6 +31,19 @@ RECUSA = """
 Simulação e Proposta 1 de 3 Dados do cliente e veículo Valor do Veículo * Valor de entrada SIMULAR
 Proposta não atende requisitos Fora da Politica (Consulte seu Gerente de Negócios C6 Bank) AJUSTAR PROPOSTA VOLTAR PARA O INÍCIO
 """
+
+
+def test_aviso_de_entrada_minima_explica_o_valor_usado():
+    aviso = (
+        "Valor de entrada abaixo do mínimo O valor foi alterado automaticamente. "
+        "Entrada De R$ 6.990,00 Para R$ 33.195,00 ENTENDI"
+    )
+
+    assert nota_entrada_ajustada(aviso) == (
+        "A entrada de R$ 6.990,00 ficou abaixo do mínimo do C6; a simulação usou R$ 33.195,00."
+    )
+    assert nota_entrada_ajustada("Altas chances de aprovação") is None
+    assert "simulação usou R$ 33.195,00" in (ler_ofertas(aviso + " " + TELA).mensagem or "")
 
 
 def test_le_parcelas_custos_e_veiculo():

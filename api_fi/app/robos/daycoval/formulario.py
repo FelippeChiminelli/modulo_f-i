@@ -121,13 +121,41 @@ def _recalcular(pagina: Page) -> None:
     botao.first.click(timeout=10_000)
 
 
+def valor_ja_escolhido(texto: str) -> bool:
+    """A origem que o portal já trouxe preenchida. "Selecione" ainda precisa da credencial."""
+    limpo = " ".join(texto.split())
+    return bool(limpo) and "selecione" not in limpo.casefold()
+
+
 def _codigo(pagina: Page, controle: str, codigo: str, nome: str) -> None:
+    if _ja_escolhido(pagina, controle):
+        return
     numero = int("".join(caractere for caractere in codigo if caractere.isdigit()))
     opcoes = abrir(pagina, controle, str(numero))
     achados = [opcao for opcao in opcoes if _mesmo_codigo(opcao, numero)]
     if len(achados) != 1:
         raise CadastroLoja(f"O {nome} cadastrado na credencial do Daycoval não existe no portal. {o.NA_CREDENCIAL}")
     clicar_opcao(pagina, controle, filtro=str(numero), escolha=achados[0])
+
+
+def _ja_escolhido(pagina: Page, controle: str) -> bool:
+    caixa = pagina.locator(f"[formcontrolname='{controle}']")
+    if caixa.count() == 0:
+        return True
+    try:
+        if not caixa.first.is_visible():
+            return True
+    except ErroPlaywright:
+        return True
+    try:
+        valor = caixa.locator("input").first.input_value(timeout=1_000)
+    except ErroPlaywright:
+        valor = ""
+    try:
+        texto = caixa.first.inner_text(timeout=1_000)
+    except ErroPlaywright:
+        texto = ""
+    return valor_ja_escolhido(valor) or valor_ja_escolhido(texto)
 
 
 def _opcao(pagina: Page, controle: str, descricao: str, nome: str, filtro: str | None = None) -> None:

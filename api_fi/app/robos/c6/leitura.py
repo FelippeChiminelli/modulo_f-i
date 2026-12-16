@@ -103,11 +103,31 @@ def _prazo(texto: str) -> int | None:
     return int(achado.group(1)) if achado else None
 
 
+def nota_entrada_ajustada(texto: str) -> str | None:
+    """O C6 troca a entrada sozinho e avisa no diálogo. A frase fica no card, sem o restante do aviso."""
+    if not re.search(r"abaixo do m[ií]nimo|alterado automaticamente", texto, re.IGNORECASE):
+        return None
+    achado = re.search(
+        r"De\s+R\$\s*([\d.]+,\d{2})\s+Para\s+R\$\s*([\d.]+,\d{2})",
+        texto,
+        re.IGNORECASE,
+    )
+    if not achado:
+        return "A entrada informada ficou abaixo do mínimo do C6 e o banco alterou o valor."
+    return (
+        f"A entrada de R$ {achado.group(1)} ficou abaixo do mínimo do C6; "
+        f"a simulação usou R$ {achado.group(2)}."
+    )
+
+
 def _mensagem(texto: str, chance: re.Match[str] | None) -> str | None:
     partes = [chance.group(1) + "."] if chance else []
     seguros = re.search(r"Valores com .+? incluídos\.", texto)
     if seguros:
         partes.append(seguros.group(0))
+    nota = nota_entrada_ajustada(texto)
+    if nota:
+        partes.append(nota)
     return " ".join(partes) or None
 
 
