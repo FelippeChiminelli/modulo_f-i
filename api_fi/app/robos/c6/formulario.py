@@ -10,7 +10,7 @@ from app.robos import orientacao as o
 from app.robos.c6 import seletores as s
 from app.robos.c6.leitura import frase_celular_em_uso, nota_entrada_ajustada
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
-from app.robos.tela import aviso_visivel, ler_painel
+from app.robos.tela import aviso_visivel, clicar_x_do_aviso, ler_painel
 from app.robos.teclado import digitar_moeda, digitar_texto, moeda_confere
 from app.robos.valores import celular_nacional
 
@@ -210,30 +210,14 @@ def _principal_com_seguros(pagina: Page, custos: str) -> str:
 
 def _dispensar_entrada_minima(pagina: Page) -> str:
     """O X fecha o aviso de entrada mínima. ENTENDI e CONTINUAR não são clicados."""
-    aviso = pagina.get_by_text(re.compile(r"abaixo do m[ií]nimo", re.I))
-    if not _visivel(aviso):
+    marca = re.compile(r"abaixo do m[ií]nimo", re.I)
+    if not _visivel(pagina.get_by_text(marca)):
         return ""
     try:
         texto = " ".join(pagina.locator("body").inner_text(timeout=2_000).split())
     except ErroPlaywright:
         texto = ""
-    pagina.evaluate(
-        """() => {
-            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div')].find(el =>
-                /abaixo do m[ií]nimo/i.test(el.innerText || '') && (el.innerText || '').length < 80
-            );
-            let caixa = titulo;
-            for (let i = 0; i < 8 && caixa; i += 1) {
-                const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
-                    const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
-                    if (/entendi|continuar|confirmar/i.test(nome)) return false;
-                    return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
-                });
-                if (x) { x.click(); return; }
-                caixa = caixa.parentElement;
-            }
-        }"""
-    )
+    clicar_x_do_aviso(pagina, marca)
     return texto if nota_entrada_ajustada(texto) else ""
 
 

@@ -14,7 +14,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos import orientacao as o
 from app.robos.itau import seletores as s
 from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedirCodigo, PortalIndisponivel
-from app.robos.tela import aviso_visivel
+from app.robos.tela import aviso_visivel, clicar_x_do_aviso
 
 ESPERA_LOGIN_MS = 30_000
 ESPERA_CODIGO_MS = 20_000
@@ -163,9 +163,7 @@ def _abrir_depois_do_reload(pagina: Page) -> bool:
 
 def _fechar_aviso_do_portal(pagina: Page) -> None:
     """O X do aviso de comissão. "ok, entendi" não é clicado."""
-    if not _visivel(pagina.get_by_text(re.compile(r"ok,?\s*entendi", re.I))):
-        return
-    _clicar_x(pagina, "ok, entendi")
+    clicar_x_do_aviso(pagina, re.compile(r"ok,?\s*entendi", re.I))
 
 
 def _bloqueio_visivel(pagina: Page) -> bool:
@@ -174,32 +172,8 @@ def _bloqueio_visivel(pagina: Page) -> bool:
 
 def _fechar_bloqueio(pagina: Page) -> None:
     """O X do aviso. "Salvar alterações" pediria CPF e nascimento do login e não é clicado."""
-    if not _bloqueio_visivel(pagina):
-        return
-    _clicar_x(pagina, "acesso foi bloqueado")
-    pagina.wait_for_timeout(500)
-
-
-def _clicar_x(pagina: Page, marca: str) -> None:
-    pagina.evaluate(
-        """(marca) => {
-            const titulo = [...document.querySelectorAll('h1, h2, h3, p, span, div, button')].find(el => {
-                const texto = (el.innerText || '').trim();
-                return new RegExp(marca, 'i').test(texto) && texto.length < 180;
-            });
-            let caixa = titulo;
-            for (let i = 0; i < 10 && caixa; i += 1) {
-                const x = [...caixa.querySelectorAll('button, [role="button"], a, i, span')].find(el => {
-                    const nome = (el.getAttribute('aria-label') || el.innerText || '').trim();
-                    if (/entendi|salvar|continuar/i.test(nome)) return false;
-                    return nome.length <= 2 || /^(x|×|✕|close|fechar)$/i.test(nome);
-                });
-                if (x) { x.click(); return; }
-                caixa = caixa.parentElement;
-            }
-        }""",
-        marca,
-    )
+    if clicar_x_do_aviso(pagina, re.compile(r"acesso foi bloqueado", re.I)):
+        pagina.wait_for_timeout(500)
 
 
 def _recarregar(pagina: Page) -> None:

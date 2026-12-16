@@ -84,6 +84,93 @@ def salvar_captura(pagina: Page, pasta: Path | None, prefixo: str) -> None:
         log.info("HTML da tela %s não saiu", prefixo)
 
 
+_IGNORAR_NO_X = re.compile(r"entendi|continuar|confirmar|salvar", re.I)
+
+
+def clicar_x_do_aviso(pagina: Page, marca: re.Pattern[str]) -> bool:
+    """Clica o ícone no canto do aviso e espera ele sumir.
+    Entendi, Continuar, Confirmar e Salvar não são clicados."""
+    titulo = _menor_visivel(pagina.get_by_text(marca))
+    caixa = _caixa_do_aviso(titulo) if titulo is not None else None
+    ponto = _canto_do_x(pagina, caixa) if caixa is not None else None
+    if titulo is None or ponto is None:
+        return False
+    pagina.mouse.click(ponto[0], ponto[1])
+    try:
+        titulo.wait_for(state="hidden", timeout=3_000)
+    except ErroPlaywright:
+        return False
+    return True
+
+
+def _menor_visivel(titulo: Locator) -> Locator | None:
+    """O texto do aviso também está nos pais. O menor é o rótulo, não a página inteira."""
+    melhor = None
+    menor = 10**9
+    try:
+        candidatos = titulo.all()
+    except ErroPlaywright:
+        return None
+    for elemento in candidatos:
+        try:
+            if not elemento.is_visible():
+                continue
+            caixa = elemento.bounding_box()
+        except ErroPlaywright:
+            continue
+        if caixa and 0 < caixa["width"] < menor:
+            melhor = elemento
+            menor = caixa["width"]
+    return melhor
+
+
+def _caixa_do_aviso(titulo: Locator) -> dict[str, float] | None:
+    base = titulo.bounding_box()
+    escolhida = None
+    no = titulo
+    for _ in range(8):
+        no = no.locator("xpath=..")
+        try:
+            caixa = no.bounding_box()
+        except ErroPlaywright:
+            break
+        if not caixa or not base or caixa["width"] > 900 or caixa["height"] > 800:
+            break
+        if caixa["y"] <= base["y"] + 4 and caixa["width"] >= base["width"]:
+            escolhida = caixa
+    return escolhida
+
+
+def _canto_do_x(pagina: Page, caixa: dict[str, float]) -> tuple[float, float] | None:
+    """O X fica no canto superior direito e não tem o texto dos botões de ação."""
+    melhor: tuple[float, float] | None = None
+    limite_x = caixa["x"] + caixa["width"] * 0.65
+    limite_y = caixa["y"] + caixa["height"] * 0.45
+    try:
+        controles = pagina.locator("button, [role='button'], a, svg").all()
+    except ErroPlaywright:
+        return None
+    for controle in controles:
+        try:
+            if not controle.is_visible():
+                continue
+            nome = " ".join(controle.inner_text(timeout=500).split())
+            if _IGNORAR_NO_X.search(nome):
+                continue
+            botao = controle.bounding_box()
+        except ErroPlaywright:
+            continue
+        if not botao or botao["width"] > 56 or botao["height"] > 56:
+            continue
+        centro_x = botao["x"] + botao["width"] / 2
+        centro_y = botao["y"] + botao["height"] / 2
+        if centro_x < limite_x or centro_y > limite_y:
+            continue
+        if melhor is None or centro_x > melhor[0]:
+            melhor = (centro_x, centro_y)
+    return melhor
+
+
 def _png_da_tela(pagina: Page) -> bytes:
     """A área visível. O atalho do navegador não espera as fontes; o print comum é o reserva."""
     try:
