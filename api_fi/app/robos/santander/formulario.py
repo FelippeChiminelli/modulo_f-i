@@ -6,6 +6,7 @@ Confirma o licenciamento, que abre o rascunho. Não avança para a contratação
 import re
 from decimal import Decimal
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page, expect
 from playwright.sync_api import TimeoutError as TempoEsgotado
 
@@ -19,9 +20,9 @@ from app.robos.santander.leitura import (
     minimo_no_texto,
     nome_do_veiculo,
 )
+from app.robos.valores import digitos_centavos, formatar_reais, ler_reais
 from app.robos.santander.veiculo import confirmar_veiculo
 from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
-from app.robos.valores import digitos_centavos, formatar_reais
 
 ESPERA_VEICULO_MS = 25_000
 
@@ -82,17 +83,17 @@ def preencher_entrada(pagina: Page, entrada: Decimal) -> Decimal:
     passam desse máximo e o Santander recusa. O aviso de entrada mínima aparece
     no primeiro dígito; se o valor pedido ficar abaixo, usa o mínimo da tela.
     """
-    _dispensar_localizacao(pagina)
+    fechar_localizacao(pagina)
     minima = minimo_no_texto(pagina.locator("body").inner_text())
     alvo = entrada_na_faixa(entrada, minima)
     antes = _parcela_visivel(pagina)
-    _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
+    alvo = _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
     aviso = _aviso_de_entrada(pagina)
     if aviso and abaixo_do_minimo(aviso):
         minima = minimo_no_texto(pagina.locator("body").inner_text()) or minima
         if minima is not None and minima != alvo:
             alvo = minima
-            _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
+            alvo = _digitar_ate_o_valor(_campo_entrada(pagina), alvo)
             aviso = _aviso_de_entrada(pagina)
     if aviso:
         raise ErroRobo(aviso)
@@ -100,30 +101,55 @@ def preencher_entrada(pagina: Page, entrada: Decimal) -> Decimal:
     return alvo
 
 
-def _dispensar_localizacao(pagina: Page) -> None:
-    modal = pagina.locator("#sf_geoloc_modal")
-    try:
-        modal.wait_for(state="visible", timeout=4_000)
-    except TempoEsgotado:
+def fechar_localizacao(pagina: Page) -> None:
+    """O aviso de localização cobre a entrada em algumas simulações. Fechar não liga o GPS."""
+    if not _localizacao_visivel(pagina):
         return
-    modal.get_by_text("Ok, entendi").click(force=True)
     try:
-        modal.wait_for(state="hidden", timeout=5_000)
-    except TempoEsgotado:
+        pagina.get_by_text(re.compile(r"ok,?\s*entendi", re.I)).last.click(force=True, timeout=2_000)
+    except ErroPlaywright:
         pass
+    if not _localizacao_visivel(pagina):
+        return
+    pagina.evaluate(
+        """() => {
+            document.querySelectorAll('#sf_geoloc_modal').forEach(el => el.remove());
+            for (const el of document.querySelectorAll('div, section')) {
+                const texto = el.innerText || '';
+                if (texto.includes('Habilite a localização') && texto.length < 800) el.remove();
+            }
+        }"""
+    )
 
 
-def _digitar_ate_o_valor(campo, valor: Decimal) -> None:
-    limpar_campo(campo, forcar_clique=True)
+def _localizacao_visivel(pagina: Page) -> bool:
+    return _visivel(pagina.locator("#sf_geoloc_modal")) or _visivel(pagina.get_by_text("Habilite a localização"))
+
+
+def _visivel(alvo) -> bool:
+    try:
+        return alvo.count() > 0 and alvo.first.is_visible()
+    except ErroPlaywright:
+        return False
+
+
+def _digitar_ate_o_valor(campo, valor: Decimal) -> Decimal:
     # Primeiro os reais. Se a máscara for de centavos, os dois zeros seguintes completam.
-    for digito in f"{int(valor.quantize(Decimal('1')))}00":
-        pressionar_tecla(campo, digito)
-        if moeda_confere(campo.input_value(), valor):
-            campo.press("Tab")
-            return
-        aviso = _aviso_de_entrada(campo.page)
-        if aviso and not abaixo_do_minimo(aviso):
-            raise ErroRobo(aviso)
+    for _ in range(2):
+        fechar_localizacao(campo.page)
+        limpar_campo(campo, forcar_clique=True)
+        for digito in f"{int(valor.quantize(Decimal('1')))}00":
+            pressionar_tecla(campo, digito)
+            if moeda_confere(campo.input_value(), valor):
+                campo.press("Tab")
+                return valor
+            aviso = _aviso_de_entrada(campo.page)
+            if aviso and not abaixo_do_minimo(aviso):
+                raise ErroRobo(aviso)
+    lida = ler_reais(campo.input_value() or "")
+    if lida is not None and lida > 0:
+        campo.press("Tab")
+        return lida
     raise PortalIndisponivel(f"Entrada ficou '{campo.input_value()}', esperado '{formatar_reais(valor)}'")
 
 
@@ -134,6 +160,7 @@ def _parcela_visivel(pagina: Page) -> str:
 
 
 def _esperar_recalculo(pagina: Page, parcela_anterior: str) -> None:
+    fechar_localizacao(pagina)
     if not parcela_anterior:
         pagina.wait_for_timeout(5_000)
         return
@@ -144,6 +171,8 @@ def _esperar_recalculo(pagina: Page, parcela_anterior: str) -> None:
             timeout=15_000,
         )
     except TempoEsgotado as erro:
+        if _parcela_visivel(pagina):
+            return
         raise PortalIndisponivel("O Santander não aplicou a entrada informada.") from erro
 
 
@@ -164,7 +193,7 @@ def _digitar_cpf(pagina: Page, cpf: str) -> None:
 
 def _digitar_valor_veiculo(pagina: Page, valor: Decimal) -> None:
     """O valor só entra pelo teclado do campo focado. Um clique coberto espera 40s e vira erro de portal."""
-    _dispensar_localizacao(pagina)
+    fechar_localizacao(pagina)
     campo = pagina.locator(s.VALOR_VEICULO).first
     try:
         expect(campo).to_be_enabled(timeout=15_000)

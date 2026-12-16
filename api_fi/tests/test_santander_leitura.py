@@ -10,6 +10,7 @@ from app.robos.santander.leitura import (
     ler_ofertas,
     minimo_no_texto,
     nome_do_veiculo,
+    nota_da_entrada,
 )
 from app.robos.valores import zeros_faltantes
 
@@ -91,6 +92,11 @@ def test_entrada_abaixo_do_minimo_abre_no_minimo():
     assert entrada_na_faixa(Decimal("10000"), Decimal("9897")) == Decimal("10000")
     assert abaixo_do_minimo("Valor menor que a entrada mínima permitida") is True
     assert abaixo_do_minimo("Valor acima do permitido") is False
+    assert nota_da_entrada(Decimal("1000"), Decimal("9897")) == (
+        "A entrada de R$ 1.000,00 ficou abaixo do mínimo do Santander; a simulação usou R$ 9.897,00."
+    )
+    assert nota_da_entrada(Decimal("10000"), Decimal("9897")) == "O Santander manteve a entrada em R$ 9.897,00."
+    assert nota_da_entrada(Decimal("10000"), Decimal("10000")) is None
 
 
 def test_sem_oferta_e_recusa():

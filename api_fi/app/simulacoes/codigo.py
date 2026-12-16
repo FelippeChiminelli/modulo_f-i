@@ -1,8 +1,8 @@
 """Código de acesso pedido pelo banco no login (ex.: código de uso único do Itaú).
 
-O robô chama `pedir(aviso)` com o navegador parado na tela do código. A simulação segue
-processando, com o aviso do código no resultado, para a fila não entregar a vaga a outro banco.
-O vendedor digita o código no CRM e o robô segue com ele.
+O robô chama `pedir(aviso)` com o navegador parado na tela do código. A simulação fica
+aguardando_codigo, o vendedor digita no CRM e o robô segue com o código. Nem todo login
+do Itaú pede esse código; quando não pede, esta espera não acontece.
 """
 
 import time

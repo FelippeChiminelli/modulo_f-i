@@ -16,12 +16,12 @@ from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.santander import seletores as s
-from app.robos.santander.formulario import preencher_ate_ofertas, preencher_entrada
-from app.robos.santander.leitura import ler_ofertas
+from app.robos.santander.formulario import fechar_localizacao, preencher_ate_ofertas, preencher_entrada
+from app.robos.santander.leitura import ler_ofertas, nota_da_entrada
 from app.robos.santander.loja import escolher_loja
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
-from app.robos.valores import formatar_reais, ler_reais
+from app.robos.valores import ler_reais
 
 ESPERA_LOGIN_MS = 40_000
 VIEWPORT = {"width": 1440, "height": 1200}
@@ -115,21 +115,19 @@ def _ler_tela_de_ofertas(pagina: Page, pedido: PedidoSimulacao, veiculo: str | N
     recusa = _esperar_parcelas(pagina)
     if recusa:
         return recusa
-    _fechar_geolocalizacao(pagina)
+    fechar_localizacao(pagina)
     entrada_usada = pedido.entrada
     if pedido.entrada:
         entrada_usada = preencher_entrada(pagina, pedido.entrada)
-        _fechar_geolocalizacao(pagina)
+        fechar_localizacao(pagina)
         pagina.get_by_text(re.compile(r"\d+x de R\$", re.IGNORECASE)).first.wait_for(timeout=ESPERA_PARCELAS_MS)
     _abrir_taxas(pagina)
-    _fechar_geolocalizacao(pagina)
+    fechar_localizacao(pagina)
     resultado = ler_ofertas(pagina.locator("body").inner_text(), veiculo, _vencimento(pagina))
-    if pedido.entrada and entrada_usada != pedido.entrada:
-        nota = (
-            f"A entrada de {formatar_reais(pedido.entrada)} ficou abaixo do mínimo do Santander; "
-            f"a simulação usou {formatar_reais(entrada_usada)}."
-        )
-        resultado.mensagem = f"{nota} {resultado.mensagem}".strip() if resultado.mensagem else nota
+    if pedido.entrada and entrada_usada is not None:
+        nota = nota_da_entrada(pedido.entrada, entrada_usada)
+        if nota:
+            resultado.mensagem = f"{nota} {resultado.mensagem}".strip() if resultado.mensagem else nota
     if resultado.valor_veiculo is None:
         resultado.valor_veiculo = _valor_do_campo(pagina, "purchaseValue")
     return resultado
@@ -153,12 +151,12 @@ def _abrir_taxas(pagina: Page) -> None:
     if taxas.count() == 0:
         return
     cabecalho = taxas.first
-    _fechar_geolocalizacao(pagina)
+    fechar_localizacao(pagina)
     cabecalho.click(force=True)
     try:
         pagina.get_by_text("Taxa de juros mensais").wait_for(timeout=5_000)
     except TempoEsgotado:
-        _fechar_geolocalizacao(pagina)
+        fechar_localizacao(pagina)
         cabecalho.click(force=True)
         try:
             pagina.get_by_text("Taxa de juros mensais").wait_for(timeout=5_000)
@@ -179,17 +177,6 @@ def _vencimento(pagina: Page) -> str | None:
         return None
     valor = campo.input_value().strip()
     return valor or None
-
-
-def _fechar_geolocalizacao(pagina: Page) -> None:
-    modal = pagina.locator("#sf_geoloc_modal")
-    if modal.count() == 0:
-        return
-    try:
-        if modal.is_visible():
-            modal.get_by_text("Ok, entendi").click()
-    except ErroPlaywright:
-        pass
 
 
 def _recusa_login(pagina: Page) -> Exception:

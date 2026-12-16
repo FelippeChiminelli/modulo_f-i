@@ -108,14 +108,13 @@ def devolver_para_fila(simulacao_id: str) -> None:
 def aguardar_codigo(simulacao_id: str, aviso: str | None) -> bool:
     """Pede ao vendedor o código do banco. O relógio zera para a espera não contar como travamento.
 
-    O status continua processando: a fila só reserva outra simulação do mesmo login, e só conta
-    a vaga do vendedor, olhando esse status. Se virasse aguardando_codigo, outro banco ocupava
-    a vaga e, na volta, o Itaú começava o login de novo e pedia o código outra vez.
+    O status volta a aguardando_codigo: é o que o botão Enviar e o cancelar aceitam. A fila
+    precisa contar esse status como vaga ocupada, senão outro banco entra no lugar.
     """
     resultado = (
         get_supabase()
         .table("fi_simulacoes")
-        .update({"status": "processando", "resultado": {"aviso_codigo": aviso}, "iniciado_em": _agora()})
+        .update({"status": "aguardando_codigo", "resultado": {"aviso_codigo": aviso}, "iniciado_em": _agora()})
         .eq("id", simulacao_id)
         .in_("status", ["processando", "aguardando_codigo"])
         .execute()
@@ -130,13 +129,17 @@ def consumir_codigo(simulacao_id: str) -> str | None:
 
 
 def retomar_processamento(simulacao_id: str) -> bool:
-    """Volta para processando depois da espera; falso se o vendedor cancelou nesse meio-tempo."""
+    """Volta para processando depois da espera; falso se o vendedor cancelou nesse meio-tempo.
+
+    Também aceita a simulação que ficou em processando com o aviso do código: o código
+    digitado não pode ser descartado por causa desse estado.
+    """
     resultado = (
         get_supabase()
         .table("fi_simulacoes")
         .update({"status": "processando", "resultado": None, "iniciado_em": _agora()})
         .eq("id", simulacao_id)
-        .eq("status", "aguardando_codigo")
+        .in_("status", ["aguardando_codigo", "processando"])
         .execute()
     )
     return bool(resultado.data)

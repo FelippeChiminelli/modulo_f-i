@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 
 from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Tarifa
-from app.robos.valores import ler_percentual, ler_reais
+from app.robos.valores import formatar_reais, ler_percentual, ler_reais
 
 _PARCELA = re.compile(r"(\d+)\s*x\s*de\s*R\$\s*([\d.]+,\d{2})", re.IGNORECASE)
 _TOTAL = re.compile(r"Total\s+(\d+)\s*x\s*de", re.IGNORECASE)
@@ -33,6 +33,18 @@ def entrada_na_faixa(pedida: Decimal, minima: Decimal | None) -> Decimal:
     if minima is not None and pedida < minima:
         return minima
     return pedida
+
+
+def nota_da_entrada(pedida: Decimal, usada: Decimal) -> str | None:
+    """Avisa quando a entrada da tela não é a pedida. Acima do pedido, foi o mínimo do banco."""
+    if usada == pedida:
+        return None
+    if usada > pedida:
+        return (
+            f"A entrada de {formatar_reais(pedida)} ficou abaixo do mínimo do Santander; "
+            f"a simulação usou {formatar_reais(usada)}."
+        )
+    return f"O Santander manteve a entrada em {formatar_reais(usada)}."
 
 
 def minimo_no_texto(texto: str) -> Decimal | None:
