@@ -68,7 +68,8 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         falha.mensagem_banco = _mensagem_login(resposta.value) or aviso_visivel(pagina, s.AVISOS)
         raise falha
     pagina.wait_for_url(s.URL_SIMULADOR, timeout=ESPERA_ABERTURA_MS)
-    pagina.locator(s.CPF).wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
+    # O portal tem duas cópias do campo de CPF; só a visível importa.
+    pagina.locator(f"{s.CPF} >> visible=true").first.wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
 
 
 def _ler_prazos(pagina: Page) -> tuple[str, str]:

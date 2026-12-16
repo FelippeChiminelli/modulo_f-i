@@ -35,7 +35,9 @@ _DADOS_COMPLEMENTARES = {
 def validar(pedido: PedidoSimulacao) -> None:
     if len(celular_nacional(pedido.telefone or "")) != 11:
         raise ErroRobo(o.falta_do_cliente("O Safra", "o celular com DDD"))
-    if pedido.entrada is not None and pedido.entrada >= pedido.valor_veiculo:
+    if not pedido.entrada:
+        raise ErroRobo("O Safra exige o valor de entrada. Informe a entrada na negociação e simule de novo.")
+    if pedido.entrada >= pedido.valor_veiculo:
         raise ErroRobo(o.ENTRADA_MAIOR_QUE_VALOR)
 
 

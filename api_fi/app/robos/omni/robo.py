@@ -4,6 +4,7 @@ Login por usuário e senha, CPF, telefone, placa e leitura da resposta da simula
 "Continuar" da tela de resultado, que segue para a proposta.
 """
 
+import re
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -55,9 +56,12 @@ def simular(
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.goto(s.URL_LOGIN, wait_until="load", timeout=ESPERA_ABERTURA_MS)
-        pagina.locator(s.USUARIO).wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
+        manutencao = pagina.get_by_text(re.compile(r"site em manuten", re.I))
+        pagina.locator(s.USUARIO).or_(manutencao).first.wait_for(state="visible", timeout=ESPERA_ABERTURA_MS)
     except ErroPlaywright as erro:
         raise PortalIndisponivel(f"Portal do Omni não abriu: {erro.message.splitlines()[0]}") from erro
+    if manutencao.count():
+        raise PortalIndisponivel("O portal do Omni está em manutenção. Simule de novo mais tarde.")
     for seletor, texto in ((s.USUARIO, usuario.strip()), (s.SENHA, senha)):
         campo = pagina.locator(seletor)
         campo.click()
