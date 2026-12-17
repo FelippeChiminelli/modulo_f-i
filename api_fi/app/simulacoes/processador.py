@@ -22,7 +22,12 @@ from app.robos.valores import interpretar_valor_digitado
 from app.simulacoes import capturas, repositorio
 from app.simulacoes.bancos import ROBOS
 from app.simulacoes.codigo import pedido_de_codigo
-from app.simulacoes.mensagens import limpar_aviso, mensagem_do_erro
+from app.simulacoes.mensagens import (
+    FALHA_INTERNET_LOJA,
+    falha_na_internet_da_loja,
+    limpar_aviso,
+    mensagem_do_erro,
+)
 from app.simulacoes.tunel import proxy_do_vendedor
 
 log = logging.getLogger(__name__)
@@ -89,7 +94,10 @@ def processar(simulacao: dict[str, Any], config: ConfigWorker) -> None:
             return
         tipo = tipo_do_erro(erro)
         log.warning("Simulação %s no banco %s terminou em %s: %s | banco: %s", simulacao_id, banco, tipo, erro, erro.mensagem_banco)
-        falhar(tipo, mensagem_do_erro(str(erro), erro.mensagem_banco))
+        if falha_na_internet_da_loja(str(erro), proxy is not None):
+            falhar(tipo, FALHA_INTERNET_LOJA)
+        else:
+            falhar(tipo, mensagem_do_erro(str(erro), erro.mensagem_banco))
         return
     except Exception:
         _guardar_tela(simulacao, pasta)

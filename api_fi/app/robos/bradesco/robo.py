@@ -17,6 +17,7 @@ from app.robos.bradesco.leitura import ler_ofertas
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
+from app.simulacoes.mensagens import limpar_aviso
 
 ESPERA_MS = 30_000
 ESPERA_ABERTURA_MS = 120_000
@@ -41,8 +42,8 @@ def simular(
         proxy_socks, visivel, canal, espera_ms=ESPERA_MS, viewport=VIEWPORT, bloquear_recursos=False
     ) as pagina:
         try:
-            _entrar(pagina, usuario, senha)
-            return ler_ofertas(preencher_e_simular(pagina, pedido))
+            aviso_senha = _entrar(pagina, usuario, senha)
+            return com_aviso_de_senha(ler_ofertas(preencher_e_simular(pagina, pedido)), aviso_senha)
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, _AVISOS)
             salvar_captura(pagina, pasta_capturas, "bradesco")
@@ -55,7 +56,36 @@ def simular(
             raise falha from erro
 
 
-def _entrar(pagina: Page, usuario: str, senha: str) -> None:
+def com_aviso_de_senha(resultado: ResultadoSimulacao, aviso: str | None) -> ResultadoSimulacao:
+    if not aviso:
+        return resultado
+    # A recusa vem com botões da tela no fim ("Ir pra home"); limpa antes de o aviso tirá-los do fim.
+    recusa = limpar_aviso(resultado.mensagem) if resultado.status == "reprovado" else resultado.mensagem
+    mensagem = " ".join(p for p in (recusa, aviso) if p)
+    return resultado.model_copy(update={"mensagem": mensagem})
+
+
+def nota_senha_expirando(texto: str) -> str | None:
+    dias = s.SENHA_EXPIRANDO.search(texto)
+    if not dias:
+        return None
+    return (
+        f"A senha do Bradesco desta loja expira em {dias.group(1)} dias. "
+        "Troque no portal do Bradesco e atualize em F&I › Credenciais dos bancos."
+    )
+
+
+def _adiar_troca_de_senha(pagina: Page) -> str | None:
+    adiar = pagina.get_by_text(s.TROCAR_SENHA_DEPOIS).first
+    if not adiar.is_visible():
+        return None
+    nota = nota_senha_expirando(pagina.evaluate("document.body.innerText"))
+    adiar.click()
+    return nota or "O Bradesco pediu a troca da senha desta loja. Troque no portal e atualize em F&I › Credenciais dos bancos."
+
+
+def _entrar(pagina: Page, usuario: str, senha: str) -> str | None:
+    """Devolve o aviso de senha para vencer, quando o Bradesco mostra."""
     try:
         pagina.goto(s.URL_LOGIN, wait_until="commit", timeout=ESPERA_ABERTURA_MS)
         pagina.get_by_role("button", name=s.BOTAO_ENTRAR).wait_for(timeout=ESPERA_ABERTURA_MS)
@@ -69,9 +99,11 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         campo.press_sequentially(texto, delay=60)
     pagina.get_by_role("button", name=s.BOTAO_ENTRAR).click()
     limite = time.monotonic() + ESPERA_LOGIN_S
+    aviso_senha = None
     while time.monotonic() < limite:
         if "shopkeeper-panel" in pagina.url:
-            return
+            return aviso_senha
+        aviso_senha = _adiar_troca_de_senha(pagina) or aviso_senha
         aviso = aviso_visivel(pagina, (s.ERRO_LOGIN,))
         if aviso:
             falha = (

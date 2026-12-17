@@ -168,6 +168,29 @@ def test_pan_sem_tunel_avisa_computador_desconectado(monkeypatch, chamadas):
     assert chamadas["finalizar"][0][3] == "computador"
 
 
+def _falha_de_rede(*args):
+    raise PortalIndisponivel("Portal do Bradesco não abriu: Page.goto: net::ERR_SOCKS_CONNECTION_FAILED at https://x")
+
+
+def test_falha_de_rede_pelo_tunel_culpa_a_internet_da_loja(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _falha_de_rede)
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert chamadas["finalizar"][0][2:] == (processador.FALHA_INTERNET_LOJA, "portal")
+
+
+def test_falha_de_rede_pelo_servidor_continua_instabilidade(monkeypatch, chamadas):
+    monkeypatch.setattr(tunel, "porta_aberta", lambda host, porta: False)
+    _com_robo(monkeypatch, _falha_de_rede)
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert "ERR_SOCKS_CONNECTION_FAILED" in chamadas["finalizar"][0][2]
+
+
+def test_falha_de_rede_pelo_tunel_ainda_repete_uma_vez(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _falha_de_rede)
+    processador.processar(SIMULACAO, _config())
+    assert chamadas["fila"] == ["sim-1"] and chamadas["finalizar"] == []
+
+
 def test_fora_do_horario_nao_invalida_a_credencial(monkeypatch, chamadas):
     def robo(*args):
         raise ForaDoHorario("Fora do horário comercial")

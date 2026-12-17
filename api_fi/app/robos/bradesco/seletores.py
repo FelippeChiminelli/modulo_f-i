@@ -13,6 +13,9 @@ SIMULACAO = "**/originacaolojista/simulation**"
 USUARIO = "[formcontrolname=username]"
 SENHA = "[formcontrolname=password]"
 BOTAO_ENTRAR = "Entrar"
+# Aviso depois do login quando a senha está para vencer; "Trocar senha depois" só adia o aviso.
+SENHA_EXPIRANDO = re.compile(r"senha expira em (\d+) dias?", re.IGNORECASE)
+TROCAR_SENHA_DEPOIS = re.compile(r"trocar senha depois", re.IGNORECASE)
 ERRO_LOGIN = (
     "app-alert-message[type=error], mat-error, .mat-mdc-snack-bar-container, mat-dialog-container, [role=alert]"
 )

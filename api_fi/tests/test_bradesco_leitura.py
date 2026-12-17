@@ -3,7 +3,8 @@ from decimal import Decimal
 import pytest
 
 from app.robos.bradesco.leitura import ler_ofertas
-from app.robos.modelos import PortalIndisponivel
+from app.robos.bradesco.robo import com_aviso_de_senha, nota_senha_expirando
+from app.robos.modelos import PortalIndisponivel, ResultadoSimulacao
 
 # Texto da etapa 3 como o formulário monta: tela, vencimento, painel de custos e retorno.
 TELA = """
@@ -97,3 +98,27 @@ def test_cliente_nao_elegivel_reprova():
 def test_tela_sem_parcelas_e_sem_recusa_e_falha_do_portal():
     with pytest.raises(PortalIndisponivel):
         ler_ofertas("Recalculando valores...... Custos detalhados Próximo")
+
+
+def test_senha_para_vencer_vira_aviso_no_card():
+    nota = nota_senha_expirando("Sua senha expira em 10 dias\nEvite perder o acesso à plataforma. Troque sua senha.")
+
+    assert nota.startswith("A senha do Bradesco desta loja expira em 10 dias.")
+    assert nota_senha_expirando("Bem-vindo ao painel") is None
+
+
+def test_aviso_de_senha_vai_depois_da_mensagem_do_resultado():
+    resultado = ResultadoSimulacao(status="aprovado", mensagem="Parcelas com seguro incluído.")
+
+    assert com_aviso_de_senha(resultado, "Senha vence.").mensagem == "Parcelas com seguro incluído. Senha vence."
+    assert com_aviso_de_senha(resultado, None) is resultado
+
+
+def test_recusa_sai_sem_botoes_da_tela_antes_do_aviso_de_senha():
+    recusa = ResultadoSimulacao(
+        status="reprovado", mensagem="Cliente não elegível Cliente não elegível para simulação de crédito. Ir pra home"
+    )
+
+    assert com_aviso_de_senha(recusa, "Senha vence.").mensagem == (
+        "Cliente não elegível para simulação de crédito. Senha vence."
+    )

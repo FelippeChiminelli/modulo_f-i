@@ -29,6 +29,22 @@ def limpar_aviso(texto: str | None) -> str | None:
 
 SEPARADOR_AVISO = " | Tela do banco: "
 
+# O CRM reconhece esta frase para mostrar "Internet da loja" em vez de instabilidade do banco.
+FALHA_INTERNET_LOJA = (
+    "A internet do computador da loja falhou ao abrir o site do banco (a conexão caiu ou foi desviada "
+    "pela rede da loja). Confira a internet da loja e simule de novo."
+)
+# Pelo túnel, só a rede da loja produz estes erros: o SOCKS do Aucta Agente não conectou, o DNS
+# não resolveu ou o certificado não é o do banco (antivírus, firewall ou DNS desviando o acesso).
+_FALHA_DE_REDE = re.compile(
+    r"net::ERR_(?:SOCKS_\w+|PROXY_\w+|TUNNEL_\w+|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED"
+    r"|ADDRESS_UNREACHABLE|CERT_COMMON_NAME_INVALID|CERT_AUTHORITY_INVALID)\b"
+)
+
+
+def falha_na_internet_da_loja(tecnica: str, pelo_tunel: bool) -> bool:
+    return pelo_tunel and bool(_FALHA_DE_REDE.search(tecnica))
+
 
 def mensagem_do_erro(tecnica: str, aviso_banco: str | None) -> str:
     """Nossa orientação primeiro e o aviso do banco depois; o CRM separa os dois pelo SEPARADOR_AVISO."""
