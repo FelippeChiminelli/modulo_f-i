@@ -10,6 +10,7 @@ from typing import Any
 
 from app.robos.json_portal import decimal_ou_none, inteiro_ou_none, texto_ou_none
 from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
+from app.robos.orientacao import seguros_incluidos
 from app.robos.valores import formatar_reais
 
 FAROL_BOA_CHANCE = 3
@@ -31,24 +32,31 @@ def ler_simulacao(
     )
     if not calculos:
         raise PortalIndisponivel("O Safra não devolveu as parcelas da simulação")
-    entrada = entrada or Decimal(0)
+    pedida = entrada or Decimal(0)
+    entrada = _entrada_usada(dados) or pedida
     farois = {inteiro_ou_none(f.get("prazo")): f.get("condicoes") or [] for f in dados.get("condicoesFarol") or []}
     escolhido = calculos[-1]
     prazo = inteiro_ou_none(escolhido.get("prazo"))
+    minima, maxima = _faixa_da_entrada(dados, prazo)
     parcelas = [
         OpcaoParcela(prazo=inteiro_ou_none(c.get("prazo")), valor=_parcela(c), situacao=_situacao(farois, c, entrada))
         for c in calculos
     ]
     parcelas.sort(key=lambda p: p.prazo != prazo)
     seguros = _seguros(dados, escolhido)
+    financiado = decimal_ou_none(escolhido.get("valorFinanciado"))
+    mensagem = _mensagem(parcelas[0].situacao, farois.get(prazo, []), prazo, seguros)
 
     return ResultadoSimulacao(
         status="aprovado",
-        mensagem=_mensagem(parcelas[0].situacao, farois.get(prazo, []), prazo, seguros),
+        mensagem=" ".join(p for p in (_nota_entrada(pedida, entrada, minima, maxima), mensagem) if p),
         veiculo=_veiculo(veiculo),
         valor_veiculo=valor_veiculo,
         entrada=entrada,
-        valor_financiado=valor_veiculo - entrada,
+        entrada_minima=minima,
+        entrada_maxima=maxima,
+        valor_liberado=valor_veiculo - entrada,
+        valor_financiado=financiado.quantize(Decimal("0.01")) if financiado else valor_veiculo - entrada,
         prazo_selecionado=prazo,
         parcelas=parcelas,
         taxa_mensal=decimal_ou_none(escolhido.get("taxaEfetiva")),
@@ -79,6 +87,30 @@ def _situacao(farois: dict, calculo: dict[str, Any], entrada: Decimal) -> str:
     return "aprovado" if farol >= FAROL_BOA_CHANCE else "avaliar"
 
 
+def _entrada_usada(dados: dict[str, Any]) -> Decimal | None:
+    """Fora da faixa, o Safra troca a entrada pedida (valorEntradaDesejado) pela que ele sugere."""
+    valores = ((dados.get("simulacaoFinanciamento") or {}).get("detalhes") or {}).get("valores") or {}
+    usada = decimal_ou_none(valores.get("valorEntrada"))
+    return usada.quantize(Decimal("0.01")) if usada else None
+
+
+def _faixa_da_entrada(dados: dict[str, Any], prazo: int | None) -> tuple[Decimal | None, Decimal | None]:
+    farol = next((f for f in dados.get("condicoesFarol") or [] if inteiro_ou_none(f.get("prazo")) == prazo), {})
+    return decimal_ou_none(farol.get("entradaMinimaSlider")), decimal_ou_none(farol.get("entradaMaximaSlider"))
+
+
+def _nota_entrada(pedida: Decimal, usada: Decimal, minima: Decimal | None, maxima: Decimal | None) -> str | None:
+    if pedida == usada:
+        return None
+    if minima is not None and pedida < minima:
+        motivo = f"abaixo do mínimo de {formatar_reais(minima)}"
+    elif maxima is not None and pedida > maxima:
+        motivo = f"acima do máximo de {formatar_reais(maxima)}"
+    else:
+        motivo = "fora da faixa aceita"
+    return f"A entrada de {formatar_reais(pedida)} ficou {motivo} do Safra; a simulação usou {formatar_reais(usada)}."
+
+
 def _mensagem(situacao: str, condicoes: list[dict[str, Any]], prazo: int, seguros: list[Seguro]) -> str:
     if situacao == "aprovado":
         partes = ["Pré-analisado pelo Safra com boa chance de aprovação."]
@@ -87,9 +119,8 @@ def _mensagem(situacao: str, condicoes: list[dict[str, Any]], prazo: int, seguro
         minima = _entrada_boa_chance(condicoes)
         if minima:
             partes.append(f"Com entrada a partir de {formatar_reais(minima)} ({prazo}x) a chance fica boa.")
-    if seguros:
-        partes.append(f"Parcela com o seguro prestamista {seguros[0].nome.rstrip('.')}.")
-    return " ".join(partes)
+    partes.append(seguros_incluidos([seguro.nome for seguro in seguros]))
+    return " ".join(p for p in partes if p)
 
 
 def _entrada_boa_chance(condicoes: list[dict[str, Any]]) -> Decimal | None:

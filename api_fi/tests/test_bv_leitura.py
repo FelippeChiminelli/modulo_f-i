@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from app.robos.bv.entrada import entrada_alvo
 from app.robos.bv.leitura import com_aviso_do_portal, ler_recusa_login, ler_resultado_aprovado
 from app.robos.modelos import CredencialInvalida, ErroRobo, ForaDoHorario, PortalIndisponivel
 from app.robos.valores import digitos_centavos, formatar_reais, interpretar_valor_digitado
@@ -138,6 +139,30 @@ def test_le_seguros_e_tarifas():
         ("Tarifa de avaliação do bem", Decimal("479.00")),
         ("IOF", Decimal("2594.32")),
     ]
+
+
+def test_card_avisa_seguros_incluidos_e_entrada_abaixo_do_minimo():
+    resultado = ler_resultado_aprovado(TELA_APROVADO, OPCOES_PARCELA, Decimal("5000"))
+
+    assert resultado.mensagem == (
+        "Valores com Seguro Auto Casco, Seguro Acidentes Pessoais Premiado e Seguro Proteção Financeira Total "
+        "incluídos. A entrada de R$ 5.000,00 ficou abaixo do mínimo do BV; a simulação usou R$ 7.590,00."
+    )
+
+
+def test_entrada_aplicada_nao_gera_aviso_de_entrada():
+    resultado = ler_resultado_aprovado(TELA_APROVADO, OPCOES_PARCELA, Decimal("7590"))
+
+    assert "entrada" not in (resultado.mensagem or "").casefold()
+
+
+def test_entrada_pedida_fica_dentro_da_faixa_do_bv():
+    minimo, maximo = Decimal("5331.40"), Decimal("23000")
+
+    assert entrada_alvo(Decimal("5000"), minimo, maximo) == minimo
+    assert entrada_alvo(Decimal("8000"), minimo, maximo) == Decimal("8000")
+    assert entrada_alvo(Decimal("25000"), minimo, maximo) == maximo
+    assert entrada_alvo(None, minimo, maximo) is None
 
 
 def test_recusa_login_por_senha():

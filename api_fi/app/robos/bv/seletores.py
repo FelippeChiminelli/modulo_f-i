@@ -5,6 +5,8 @@ URL_SIMULACAO = "https://parceiro.bv.com.br/ng15-ppar-base-portal/simulacao"
 CPF = 'input[formcontrolname="documentNumber"]'
 PLACA = 'input[formcontrolname="licensePlate"]'
 VALOR = 'input[formcontrolname="priceVehicle"]'
+# Na tela de condições; o BV recalcula sozinho quando o campo perde o foco.
+ENTRADA = 'input[formcontrolname="entry"]'
 KM = 'mat-select[formcontrolname="vehicleMileageRange"]'
 UF = 'mat-select[formcontrolname="licensingState"]'
 VERSAO = "lib-dropdown-versions mat-select"
@@ -22,6 +24,7 @@ AVISOS = (
 
 API_PRE_SIMULACAO = "/simulacao-cdcg-bff/v1/pre-simulacao"
 API_BUSCA_VEICULO = "/simulacao-cdcg-bff/v1/busca-veiculo"
+API_SIMULACAO = "/simulacao-cdcg-bff/v1/simulacao"
 
 TITULO_HISTORICO = "Histórico de simulação"
 TITULO_APROVADO = "Aprovado"

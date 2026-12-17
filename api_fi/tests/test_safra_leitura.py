@@ -77,7 +77,25 @@ def test_farol_cinza_fica_sujeito_a_analise_com_entrada_sugerida():
     assert {p.prazo: p.situacao for p in resultado.parcelas} == {60: "avaliar", 36: "aprovado"}
     assert resultado.mensagem.startswith("Pré-analisado pelo Safra com menor chance")
     assert "R$ 53.160,00 (60x)" in resultado.mensagem
-    assert resultado.mensagem.endswith("DESEMP.")
+    assert resultado.mensagem.endswith("Valores com SAFRA SEGURADORA - (SAFRA 6- 5,60) VIDA + INV.PERM + DESEMP. incluído.")
+
+
+def test_card_lista_todos_os_seguros_incluidos():
+    seguros = [{"id": 52, "valor": 4771.13}, {"id": 7, "valor": 2100.0}, {"id": 8, "valor": 1100.0}]
+    nomes = [
+        {"idSeguro": 52, "descricao": "SAFRA SEGURADORA - VIDA"},
+        {"idSeguro": 7, "descricao": "PARCELA PROTEGIDA"},
+        {"idSeguro": 8, "descricao": "BENS PROTEGIDOS AUTO"},
+    ]
+    calculo = {**_calculo(60, 2303.6), "segurosIndividualizados": seguros}
+    dados = {**FAROL, "executarCalculoPricingResponse": [calculo], "segurosPrestamista": nomes}
+
+    resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), Decimal("60000"), TELA)
+
+    assert resultado.mensagem.endswith(
+        "Valores com SAFRA SEGURADORA - VIDA, PARCELA PROTEGIDA e BENS PROTEGIDOS AUTO incluídos."
+    )
+    assert [s.nome for s in resultado.seguros] == ["SAFRA SEGURADORA - VIDA", "PARCELA PROTEGIDA", "BENS PROTEGIDOS AUTO"]
 
 
 def test_entrada_na_faixa_boa_aprova():
@@ -88,7 +106,8 @@ def test_entrada_na_faixa_boa_aprova():
 
 def test_le_taxas_tarifas_seguro_e_dados_da_tela():
     resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
-    assert resultado.valor_financiado == Decimal("82900")
+    assert resultado.valor_liberado == Decimal("82900")
+    assert resultado.valor_financiado == Decimal("92266.26")
     assert resultado.taxa_mensal == Decimal("2.049841")
     assert resultado.cet_anual == Decimal("34.522658208695")
     assert {t.nome: t.valor for t in resultado.tarifas} == {
@@ -105,6 +124,22 @@ def test_le_taxas_tarifas_seguro_e_dados_da_tela():
     assert resultado.tabela_comercial == "505175 - LOJA ESP 05 00 0000"
     assert resultado.retorno == "R3"
     assert resultado.veiculo == "PEUGEOT EXPERT CARGO 1.5 HDI TB 4P BAS D 2024"
+
+
+def test_entrada_abaixo_do_minimo_usa_a_do_safra_e_avisa_no_card():
+    farol = [{"prazo": 60, "condicoes": CONDICOES_60, "entradaMinimaSlider": 13290.0, "entradaMaximaSlider": 127900.0}]
+    detalhes = {**FAROL["simulacaoFinanciamento"]["detalhes"], "valores": {"valorEntrada": 86037.48, "valorEntradaDesejado": 6000.0}}
+    dados = {**FAROL, "condicoesFarol": farol, "simulacaoFinanciamento": {"detalhes": detalhes}}
+
+    resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), Decimal("6000"), TELA)
+
+    assert resultado.entrada == Decimal("86037.48")
+    assert (resultado.entrada_minima, resultado.entrada_maxima) == (Decimal("13290"), Decimal("127900"))
+    assert resultado.valor_liberado == Decimal("46862.52")
+    assert resultado.parcelas[0].situacao == "aprovado"
+    assert resultado.mensagem.startswith(
+        "A entrada de R$ 6.000,00 ficou abaixo do mínimo de R$ 13.290,00 do Safra; a simulação usou R$ 86.037,48."
+    )
 
 
 def test_sem_farol_a_situacao_fica_desconhecida():

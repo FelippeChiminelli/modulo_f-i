@@ -13,6 +13,7 @@ from playwright.sync_api import TimeoutError as TempoEsgotado
 from app.robos import orientacao as o
 from app.robos import sessoes
 from app.robos.bv import seletores as s
+from app.robos.bv.entrada import aplicar_entrada
 from app.robos.bv.leitura import (
     com_aviso_do_portal,
     ler_recusa_login,
@@ -63,7 +64,7 @@ def simular(
             _entrar(pagina, usuario, senha)
             _preencher_cliente(pagina, pedido)
             _preencher_veiculo(pagina, pedido)
-            return _simular_e_ler(pagina)
+            return _simular_e_ler(pagina, pedido)
         except VersaoAmbigua:
             raise
         except ErroRobo as erro:
@@ -183,7 +184,7 @@ def _normalizar(texto: str) -> str:
     return re.sub(r"\s+", " ", texto).strip().casefold()
 
 
-def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
+def _simular_e_ler(pagina: Page, pedido: PedidoSimulacao) -> ResultadoSimulacao:
     pagina.get_by_role("button", name="Simular", exact=True).click()
     aprovado = pagina.get_by_role("heading", name=re.compile(rf"^{s.TITULO_APROVADO}"))
     reprovado = pagina.get_by_text(_RESULTADO_REPROVADO).first
@@ -192,10 +193,11 @@ def _simular_e_ler(pagina: Page) -> ResultadoSimulacao:
     except TempoEsgotado as erro:
         raise PortalIndisponivel("O BV não devolveu o resultado da simulação") from erro
 
-    texto = _texto_a_partir_de(pagina, s.TITULO_APROVADO)
     if not aprovado.is_visible():
         return ler_resultado_reprovado(_texto_a_partir_de(pagina, reprovado.inner_text().strip() or "Veículo"))
-    return ler_resultado_aprovado(texto, _ler_opcoes_parcela(pagina))
+    aplicar_entrada(pagina, pedido.entrada)
+    texto = _texto_a_partir_de(pagina, s.TITULO_APROVADO)
+    return ler_resultado_aprovado(texto, _ler_opcoes_parcela(pagina), pedido.entrada)
 
 
 def _ler_opcoes_parcela(pagina: Page) -> list[str]:

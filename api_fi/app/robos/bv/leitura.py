@@ -1,6 +1,7 @@
 """Converte o texto da tela de resultado do portal BV em ResultadoSimulacao."""
 
 import re
+from decimal import Decimal
 
 from app.robos.modelos import (
     CredencialInvalida,
@@ -12,7 +13,8 @@ from app.robos.modelos import (
     Seguro,
     Tarifa,
 )
-from app.robos.valores import ler_percentual, ler_reais
+from app.robos.orientacao import seguros_incluidos
+from app.robos.valores import formatar_reais, ler_percentual, ler_reais
 
 _FORA_DO_HORARIO = re.compile(r"hor[áa]rio", re.IGNORECASE)
 _RECAPTCHA = re.compile(r"recaptcha|validar o acesso", re.IGNORECASE)
@@ -22,19 +24,24 @@ _ENTRADA_LIMITES = re.compile(r"Mínimo:\s*(R\$\s*[\d.,]+)\s*/\s*Máximo:\s*(R\$
 _VENCIMENTO = re.compile(r"\d{2}/\d{2}/\d{4}")
 
 
-def ler_resultado_aprovado(texto: str, opcoes_parcela: list[str]) -> ResultadoSimulacao:
+def ler_resultado_aprovado(
+    texto: str, opcoes_parcela: list[str], entrada_pedida: Decimal | None = None
+) -> ResultadoSimulacao:
     linhas = _linhas(texto)
     prazo = _ler_parcela(_valor_apos(linhas, "Parcela"))
-    limites = _ENTRADA_LIMITES.search(texto)
+    minimo, maximo = limites_da_entrada(texto)
     vencimento = _VENCIMENTO.search(_valor_apos(linhas, "Vencimento da parcela") or "")
+    entrada = _reais_apos(linhas, "Entrada:")
+    seguros = _ler_seguros(_secao(linhas, "Produtos selecionados", "Taxas e impostos"))
 
     return ResultadoSimulacao(
         status="aprovado",
+        mensagem=nota_do_resultado(seguros, entrada_pedida, entrada),
         veiculo=_valor_apos(linhas, "Resumo"),
         valor_veiculo=_reais_apos(linhas, "Valor do veículo"),
-        entrada=_reais_apos(linhas, "Entrada:"),
-        entrada_minima=ler_reais(limites.group(1)) if limites else None,
-        entrada_maxima=ler_reais(limites.group(2)) if limites else None,
+        entrada=entrada,
+        entrada_minima=minimo,
+        entrada_maxima=maximo,
         valor_liberado=_reais_apos(linhas, "Valor Liberado"),
         valor_financiado=_reais_apos(linhas, "Valor financiado"),
         prazo_selecionado=prazo.prazo if prazo else None,
@@ -43,12 +50,31 @@ def ler_resultado_aprovado(texto: str, opcoes_parcela: list[str]) -> ResultadoSi
         taxa_anual=_percentual_apos(linhas, "Taxa de juros anual"),
         cet_mensal=_percentual_apos(linhas, "CET mensal"),
         cet_anual=_percentual_apos(linhas, "CET anual"),
-        seguros=_ler_seguros(_secao(linhas, "Produtos selecionados", "Taxas e impostos")),
+        seguros=seguros,
         tarifas=_ler_tarifas(_secao(linhas, "Taxas e impostos", "Carência")),
         primeiro_vencimento=vencimento.group() if vencimento else None,
         tabela_comercial=_valor_apos(linhas, "Tabela comercial"),
         retorno=_valor_apos(linhas, "Retorno"),
     )
+
+
+def limites_da_entrada(texto: str) -> tuple[Decimal | None, Decimal | None]:
+    """'Mínimo: R$ 5.331,40 / Máximo: R$ 23.000,00', logo abaixo do campo Entrada."""
+    limites = _ENTRADA_LIMITES.search(texto)
+    if not limites:
+        return None, None
+    return ler_reais(limites.group(1)), ler_reais(limites.group(2))
+
+
+def nota_do_resultado(seguros: list[Seguro], pedida: Decimal | None, usada: Decimal | None) -> str | None:
+    """O BV já deixa seguros marcados e eles entram no valor financiado e nas parcelas."""
+    partes = [seguros_incluidos([seguro.nome for seguro in seguros])]
+    if pedida is not None and usada is not None and pedida != usada:
+        limite = "abaixo do mínimo" if pedida < usada else "acima do máximo"
+        partes.append(
+            f"A entrada de {formatar_reais(pedida)} ficou {limite} do BV; a simulação usou {formatar_reais(usada)}."
+        )
+    return " ".join(p for p in partes if p) or None
 
 
 def ler_resultado_reprovado(texto: str) -> ResultadoSimulacao:

@@ -16,6 +16,15 @@ SEM_UF = f"Informe a UF de licenciamento do veículo. {NA_SIMULACAO}"
 NASCIMENTO_INVALIDO = f"A data de nascimento do cliente está inválida. {NO_LEAD}"
 
 
+def seguros_incluidos(nomes: list[str]) -> str | None:
+    """Seguros que o banco já deixa marcados entram no valor financiado e nas parcelas."""
+    if not nomes:
+        return None
+    if len(nomes) == 1:
+        return f"Valores com {nomes[0]} incluído."
+    return f"Valores com {', '.join(nomes[:-1])} e {nomes[-1]} incluídos."
+
+
 def falta_do_cliente(banco: str, campo: str) -> str:
     """banco com artigo: "O C6", "A Creditas"."""
     return f"{banco} exige {campo} do cliente. Cadastre no lead e simule de novo."
