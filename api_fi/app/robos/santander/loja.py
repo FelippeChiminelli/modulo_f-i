@@ -1,16 +1,19 @@
-"""Escolhe, entre as lojas do Santander, a que está vinculada à empresa no CRM."""
+"""Escolhe, entre as lojas do portal, a que está vinculada à empresa no CRM."""
 
 import re
+import unicodedata
 
 from app.robos import orientacao as o
 from app.robos.modelos import CadastroLoja
+
+_TRACO = re.compile(r"\s*[-–—―−‐‑‒·•∙]\s*")
 
 
 def escolher_loja(opcoes: list[str], nome_empresa: str, banco: str = "Santander") -> str:
     alvo = _normalizar(nome_empresa)
     nomes = [_nome(opcao) for opcao in opcoes]
     exatas = [opcao for opcao, nome in zip(opcoes, nomes) if nome == alvo]
-    parciais = [opcao for opcao, nome in zip(opcoes, nomes) if alvo and (alvo in nome or nome in alvo)]
+    parciais = [opcao for opcao, nome in zip(opcoes, nomes) if _parece(alvo, nome)]
     candidatas = exatas or parciais
     if len(candidatas) == 1:
         return candidatas[0]
@@ -22,10 +25,24 @@ def escolher_loja(opcoes: list[str], nome_empresa: str, banco: str = "Santander"
     raise CadastroLoja(f"O login do {banco} tem mais de uma loja parecida com a do CRM e o robô não sabe qual usar. {o.SUPORTE}")
 
 
+def _parece(alvo: str, nome: str) -> bool:
+    if not alvo or not nome:
+        return False
+    if alvo in nome:
+        return True
+    # O portal corta o nome longo com reticências; o trecho visível ainda precisa ser o começo do nome do CRM.
+    return len(nome) >= 8 and alvo.startswith(nome)
+
+
 def _nome(opcao: str) -> str:
-    texto = opcao.split("-", 1)[1] if "-" in opcao else opcao
+    partes = _TRACO.split(opcao, maxsplit=1)
+    texto = partes[1] if len(partes) == 2 else opcao
     return _normalizar(texto)
 
 
 def _normalizar(texto: str) -> str:
-    return re.sub(r"\s+", " ", texto).strip().casefold()
+    sem_acento = "".join(
+        letra for letra in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(letra)
+    )
+    limpo = sem_acento.replace("…", " ").replace("...", " ")
+    return re.sub(r"\s+", " ", limpo).strip().casefold()

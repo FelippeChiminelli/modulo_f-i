@@ -90,7 +90,7 @@ def _aguardar(pagina: Page, empresa: str, campo: Locator, espera_ms: int) -> boo
             return True
         if loja_visivel(pagina):
             escolher_loja_c6(pagina, empresa)
-            pagina.get_by_text(s.PERGUNTA_LOJA).first.wait_for(state="hidden", timeout=ESPERA_MS)
+            _esperar_lista_sumir(pagina)
             continue
         try:
             if campo.first.is_visible():
@@ -99,6 +99,15 @@ def _aguardar(pagina: Page, empresa: str, campo: Locator, espera_ms: int) -> boo
             pass
         pagina.wait_for_timeout(250)
     raise PortalIndisponivel("O portal do C6 não terminou de carregar.")
+
+
+def _esperar_lista_sumir(pagina: Page) -> None:
+    limite = time.monotonic() + ESPERA_MS / 1000
+    while time.monotonic() < limite:
+        if not loja_visivel(pagina):
+            return
+        pagina.wait_for_timeout(200)
+    raise PortalIndisponivel("O C6 manteve a escolha de loja depois de avançar.")
 
 
 def _esperar_painel(pagina: Page, empresa: str) -> None:
