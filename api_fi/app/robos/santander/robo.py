@@ -46,10 +46,10 @@ def simular(
     with abrir_pagina(proxy_socks, visivel, canal, espera_ms=ESPERA_LOGIN_MS, viewport=VIEWPORT, sessao=sessao) as pagina:
         try:
             _entrar(pagina, usuario, senha)
-            _escolher_loja(pagina, pedido.empresa or "")
+            aviso_senha = _escolher_loja(pagina, pedido.empresa or "")
             _abrir_financiamento(pagina)
             veiculo = preencher_ate_ofertas(pagina, pedido)
-            return _ler_tela_de_ofertas(pagina, pedido, veiculo)
+            return _com_aviso(_ler_tela_de_ofertas(pagina, pedido, veiculo), aviso_senha)
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, ("[role='alert']", "mat-error"))
             salvar_captura(pagina, pasta_capturas, "santander")
@@ -82,16 +82,45 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> None:
         raise _recusa_login(pagina) from erro
 
 
-def _escolher_loja(pagina: Page, empresa: str) -> None:
+def nota_senha_expirando(texto: str) -> str | None:
+    dias = s.SENHA_EXPIRANDO.search(texto)
+    if not dias:
+        return None
+    return (
+        f"A senha do Santander desta loja expira em {dias.group(1)} dias. "
+        "Troque no portal do Santander e atualize em F&I › Credenciais dos bancos."
+    )
+
+
+def _com_aviso(resultado: ResultadoSimulacao, aviso: str | None) -> ResultadoSimulacao:
+    if not aviso:
+        return resultado
+    mensagem = " ".join(parte for parte in (resultado.mensagem, aviso) if parte)
+    return resultado.model_copy(update={"mensagem": mensagem})
+
+
+def _adiar_troca_de_senha(pagina: Page) -> str | None:
+    """O aviso cobre a escolha da loja. Lembrar depois não troca a senha."""
+    adiar = pagina.get_by_text(s.LEMBRAR_DEPOIS).first
+    if not adiar.is_visible():
+        return None
+    nota = nota_senha_expirando(pagina.locator("body").inner_text(timeout=2_000))
+    adiar.click()
+    pagina.get_by_text(s.SENHA_EXPIRANDO).first.wait_for(state="hidden", timeout=10_000)
+    return nota or "O Santander pediu a troca da senha desta loja. Troque no portal e atualize em F&I › Credenciais dos bancos."
+
+
+def _escolher_loja(pagina: Page, empresa: str) -> str | None:
     if "select-store" not in pagina.url:
-        return
+        return None
+    aviso = _adiar_troca_de_senha(pagina)
     loja = pagina.locator(s.LOJA)
     loja.wait_for(timeout=ESPERA_LOGIN_MS)
     # Vendedor de uma loja só: o portal preenche a loja e segue sozinho para o início.
     if loja.input_value().strip():
         try:
             pagina.wait_for_url(s.URL_INICIO, timeout=10_000)
-            return
+            return aviso
         except TempoEsgotado:
             pass
     loja.click()
@@ -101,6 +130,7 @@ def _escolher_loja(pagina: Page, empresa: str) -> None:
     pagina.locator("mat-option").filter(has_text=escolha).click()
     pagina.get_by_role("button", name=s.BOTAO_CONTINUAR).click()
     pagina.wait_for_url(s.URL_INICIO, timeout=ESPERA_LOGIN_MS)
+    return aviso
 
 
 def _abrir_financiamento(pagina: Page) -> None:

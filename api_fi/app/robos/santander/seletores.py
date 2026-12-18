@@ -21,6 +21,9 @@ ENTRADA = "[formcontrolname='entryValue']"
 ACIMA_DA_FIPE = re.compile(r"acima da FIPE", re.IGNORECASE)
 
 BOTAO_ENTRAR = "Entrar"
+# Aviso depois do login quando a senha está para vencer. "Lembrar depois" só adia.
+SENHA_EXPIRANDO = re.compile(r"senha expira em (\d+) dias?", re.IGNORECASE)
+LEMBRAR_DEPOIS = re.compile(r"^lembrar depois$", re.IGNORECASE)
 BOTAO_CONTINUAR = "Continuar"
 BOTAO_CONCORDAR = "Concordar e continuar"
 BUSCA_PLACA = "Busca por placa"

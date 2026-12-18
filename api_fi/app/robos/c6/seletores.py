@@ -15,6 +15,9 @@ SENHA = "#password"
 BOTAO_ACESSAR = "#kc-login"
 ERRO_LOGIN = "#input-error, .alert-error, .kc-feedback-text"
 BOTAO_NOVA = "CRIAR UMA NOVA PROPOSTA"
+# Login com várias lojas: "Qual loja você quer acessar hoje?". AVANÇAR só confirma a loja.
+PERGUNTA_LOJA = re.compile(r"qual loja voc[eê] quer acessar", re.IGNORECASE)
+BOTAO_AVANCAR_LOJA = re.compile(r"^avan[cç]ar$", re.IGNORECASE)
 # Aviso "Sua senha expira em N dias" depois do login; adiar só fecha o aviso.
 BOTAO_TROCAR_DEPOIS = "TROCAR SENHA DEPOIS"
 # Comunicado de campanha que o C6 abre por cima do painel; o X só fecha.

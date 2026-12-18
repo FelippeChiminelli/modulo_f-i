@@ -1,5 +1,6 @@
-from app.robos.modelos import ErroRobo
+from app.robos.modelos import ErroRobo, ResultadoSimulacao
 from app.robos.santander.loja import escolher_loja
+from app.robos.santander.robo import _com_aviso, nota_senha_expirando
 import pytest
 
 OPCOES = [
@@ -22,3 +23,23 @@ def test_reclama_quando_a_empresa_nao_esta_na_lista():
 def test_reclama_quando_o_nome_casa_com_mais_de_uma():
     with pytest.raises(ErroRobo):
         escolher_loja(OPCOES, "CARRO FORTE")
+
+
+def test_nome_parcial_escolhe_a_loja_da_empresa_no_c6():
+    opcoes = ["49142 - LA FONTAINE COMERCIO", "12561 - AUTOMADRID COMERCIO DE VEICULOS"]
+
+    assert escolher_loja(opcoes, "AutoMadrid", "C6") == "12561 - AUTOMADRID COMERCIO DE VEICULOS"
+
+
+def test_aviso_de_senha_vai_para_o_card():
+    nota = nota_senha_expirando("Sua senha expira em 2 dias Quer cadastrar uma nova senha agora")
+
+    assert nota is not None and nota.startswith("A senha do Santander desta loja expira em 2 dias.")
+    resultado = ResultadoSimulacao(status="aprovado", mensagem="Parcelas do plano Padrão.")
+    assert _com_aviso(resultado, nota).mensagem == f"Parcelas do plano Padrão. {nota}"
+    assert _com_aviso(resultado, None) is resultado
+
+
+def test_loja_ausente_diz_qual_banco():
+    with pytest.raises(ErroRobo, match="portal do C6"):
+        escolher_loja(OPCOES, "Outra Loja", "C6")
