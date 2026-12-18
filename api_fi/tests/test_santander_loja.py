@@ -1,4 +1,5 @@
 from app.robos.modelos import ErroRobo, ResultadoSimulacao
+from app.robos.c6.loja import linhas_de_loja
 from app.robos.santander.loja import escolher_loja
 from app.robos.santander.robo import _com_aviso, nota_senha_expirando
 import pytest
@@ -23,6 +24,22 @@ def test_reclama_quando_a_empresa_nao_esta_na_lista():
 def test_reclama_quando_o_nome_casa_com_mais_de_uma():
     with pytest.raises(ErroRobo):
         escolher_loja(OPCOES, "CARRO FORTE")
+
+
+def test_linha_truncada_da_tela_ainda_traz_a_automadrid():
+    tela = """
+    Qual loja você quer acessar hoje?
+    Buscar por nome ou código da loja
+    49142 - LA FONTAINE COMERCIO…
+    12561 - AUTOMADRID COMERCIO D…
+    AVANÇAR
+    """
+
+    assert linhas_de_loja(tela) == [
+        "49142 - LA FONTAINE COMERCIO…",
+        "12561 - AUTOMADRID COMERCIO D…",
+    ]
+    assert escolher_loja(linhas_de_loja(tela), "AutoMadrid", "C6").startswith("12561")
 
 
 def test_nome_parcial_escolhe_a_loja_da_empresa_no_c6():

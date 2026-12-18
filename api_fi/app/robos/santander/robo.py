@@ -6,6 +6,7 @@ que seguiria para a contratação.
 """
 
 import re
+import time
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -101,13 +102,74 @@ def _com_aviso(resultado: ResultadoSimulacao, aviso: str | None) -> ResultadoSim
 
 def _adiar_troca_de_senha(pagina: Page) -> str | None:
     """O aviso cobre a escolha da loja. Lembrar depois não troca a senha."""
-    adiar = pagina.get_by_text(s.LEMBRAR_DEPOIS).first
-    if not adiar.is_visible():
+    botao = _botao_lembrar(pagina)
+    if botao is None:
         return None
-    nota = nota_senha_expirando(pagina.locator("body").inner_text(timeout=2_000))
-    adiar.click()
-    pagina.get_by_text(s.SENHA_EXPIRANDO).first.wait_for(state="hidden", timeout=10_000)
+    nota = nota_senha_expirando(_texto_dos_quadros(pagina))
+    botao.click(force=True, timeout=5_000)
+    _esperar_aviso_sumir(pagina)
     return nota or "O Santander pediu a troca da senha desta loja. Troque no portal e atualize em F&I › Credenciais dos bancos."
+
+
+def _botao_lembrar(pagina: Page):
+    """O texto exato do botão, no quadro em que o aviso estiver. Não casa com o diálogo inteiro."""
+    exato = re.compile(r"^\s*lembrar\s+depois\s*$", re.IGNORECASE)
+    for frame in pagina.frames:
+        for busca in (
+            frame.get_by_role("button", name=s.LEMBRAR_DEPOIS),
+            frame.locator("button, a, [role='button']").filter(has_text=exato),
+            frame.get_by_text(exato),
+        ):
+            visivel = _primeiro_visivel(busca)
+            if visivel is not None:
+                return visivel
+    return None
+
+
+def _primeiro_visivel(alvo):
+    try:
+        total = min(alvo.count(), 8)
+    except ErroPlaywright:
+        return None
+    for indice in range(total):
+        item = alvo.nth(indice)
+        try:
+            if item.is_visible():
+                return item
+        except ErroPlaywright:
+            continue
+    return None
+
+
+def _esperar_aviso_sumir(pagina: Page) -> None:
+    limite = time.monotonic() + 10
+    while time.monotonic() < limite:
+        if all(_primeiro_visivel(frame.get_by_text(s.SENHA_EXPIRANDO)) is None for frame in pagina.frames):
+            return
+        pagina.wait_for_timeout(250)
+    raise PortalIndisponivel("O Santander manteve o aviso de senha depois de Lembrar depois.")
+
+
+def _texto_dos_quadros(pagina: Page) -> str:
+    partes = []
+    for frame in pagina.frames:
+        try:
+            partes.append(frame.locator("body").inner_text(timeout=2_000))
+        except ErroPlaywright:
+            continue
+    return " ".join(partes)
+
+
+def _modal_tipo_visivel(pagina: Page) -> bool:
+    modal = pagina.locator(s.MODAL_TIPO)
+    try:
+        return modal.count() > 0 and modal.first.is_visible()
+    except ErroPlaywright:
+        return False
+
+
+def _saiu_da_loja(pagina: Page) -> bool:
+    return "select-store" not in pagina.url or _modal_tipo_visivel(pagina)
 
 
 def _escolher_loja(pagina: Page, empresa: str) -> str | None:
@@ -123,6 +185,19 @@ def _escolher_loja(pagina: Page, empresa: str) -> str | None:
             return aviso
         except TempoEsgotado:
             pass
+    aviso = _adiar_troca_de_senha(pagina) or aviso
+    # Fechar o aviso libera a loja já preenchida. O portal segue sozinho e abre o tipo de simulação.
+    if _saiu_da_loja(pagina):
+        return aviso
+    if loja.input_value().strip():
+        try:
+            pagina.wait_for_url(s.URL_INICIO, timeout=15_000)
+            return aviso
+        except TempoEsgotado:
+            if _saiu_da_loja(pagina) or not loja.is_visible():
+                return aviso
+    if _saiu_da_loja(pagina) or not loja.is_visible():
+        return aviso
     loja.click()
     pagina.locator("mat-option").first.wait_for()
     opcoes = [" ".join(texto.split()) for texto in pagina.locator("mat-option").all_inner_texts()]
@@ -136,8 +211,14 @@ def _escolher_loja(pagina: Page, empresa: str) -> str | None:
 def _abrir_financiamento(pagina: Page) -> None:
     if "proposal" in pagina.url:
         return
-    pagina.get_by_text(s.TIPO_FINANCIAMENTO, exact=True).click()
-    pagina.get_by_role("button", name=s.BOTAO_CONTINUAR).click()
+    modal = pagina.locator(s.MODAL_TIPO).first
+    modal.wait_for(state="visible", timeout=ESPERA_LOGIN_MS)
+    for card in modal.locator("app-showcase-card").all():
+        titulo = card.locator("mat-card-title").inner_text(timeout=2_000)
+        if titulo.strip().casefold() == s.TIPO_FINANCIAMENTO.casefold() and card.is_visible():
+            card.click(timeout=8_000)
+            break
+    modal.locator("button.action-button").click(timeout=8_000)
     pagina.wait_for_url(s.URL_FINANCIAMENTO, timeout=ESPERA_LOGIN_MS)
 
 
