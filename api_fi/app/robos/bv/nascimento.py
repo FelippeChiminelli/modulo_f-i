@@ -25,12 +25,21 @@ def informar_nascimento(pagina: Page, data: str | None, digitar: Callable[[Locat
     campo = campo_visivel(pagina)
     if campo is None:
         return
+    preencher_se_visivel(pagina, data, digitar)
+
+
+def preencher_se_visivel(pagina: Page, data: str | None, digitar: Callable[[Locator, str], None]) -> bool:
+    """Preenche a data se o campo já estiver na tela. Devolve True quando o campo apareceu."""
+    campo = _primeiro_visivel(pagina)
+    if campo is None:
+        return False
     if not data:
         raise ErroRobo(o.falta_do_cliente("O BV", "a data de nascimento"))
     digitos = digitos_nascimento(data)
     if re.sub(r"\D", "", campo.input_value() or "") == digitos:
-        return
+        return True
     digitar(campo, digitos)
+    return True
 
 
 def data_em_branco(pagina: Page) -> bool:
@@ -48,7 +57,7 @@ def campo_visivel(pagina: Page) -> Locator | None:
     limite = time.monotonic() + ESPERA_CAMPO_S
     while True:
         campo = _primeiro_visivel(pagina)
-        if campo is not None or _placa_liberada(pagina) or time.monotonic() >= limite:
+        if campo is not None or placa_liberada(pagina) or time.monotonic() >= limite:
             return campo or _primeiro_visivel(pagina)
         pagina.wait_for_timeout(300)
 
@@ -74,7 +83,7 @@ def _primeiro_visivel(pagina: Page) -> Locator | None:
     return None
 
 
-def _placa_liberada(pagina: Page) -> bool:
+def placa_liberada(pagina: Page) -> bool:
     placa = pagina.locator(s.PLACA)
     try:
         return placa.is_visible() and placa.is_enabled()

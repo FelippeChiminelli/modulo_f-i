@@ -81,6 +81,21 @@ def ler_resultado_reprovado(texto: str) -> ResultadoSimulacao:
     return ResultadoSimulacao(status="reprovado", mensagem=" ".join(_linhas(texto))[:500])
 
 
+_RECUSA_FICHA = re.compile(r"cpf recusado|cr[eé]dito n[aã]o aprovado", re.IGNORECASE)
+
+
+def recusa_na_tela(texto: str) -> str | None:
+    """O BV escreve a recusa na ficha, fora do alerta que o robô lia."""
+    partes: list[str] = []
+    for linha in _linhas(texto):
+        if _RECUSA_FICHA.search(linha) or "tente com outro documento" in linha.casefold():
+            if linha not in partes:
+                partes.append(linha.rstrip("."))
+    if not partes:
+        return None
+    return ". ".join(partes) + "."
+
+
 def com_aviso_do_portal(erro: ErroRobo, aviso: str | None) -> ErroRobo:
     """"Não foi possível mostrar as informações agora" é queda do BV, não dado errado:
     vira PortalIndisponivel para a simulação ganhar nova tentativa."""

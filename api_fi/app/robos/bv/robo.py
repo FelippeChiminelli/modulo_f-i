@@ -20,7 +20,7 @@ from app.robos.bv.leitura import (
     ler_resultado_aprovado,
     ler_resultado_reprovado,
 )
-from app.robos.bv.nascimento import data_em_branco, informar_nascimento
+from app.robos.bv.cliente import aguardar_pre_analise
 from app.robos.modelos import (
     ErroRobo,
     PedidoSimulacao,
@@ -62,7 +62,9 @@ def simular(
     ) as pagina:
         try:
             _entrar(pagina, usuario, senha)
-            _preencher_cliente(pagina, pedido)
+            recusa = _preencher_cliente(pagina, pedido)
+            if recusa:
+                return recusa
             _preencher_veiculo(pagina, pedido)
             return _simular_e_ler(pagina, pedido)
         except VersaoAmbigua:
@@ -119,22 +121,16 @@ def _aceitar_cookies(pagina: Page) -> None:
         pass
 
 
-def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
+def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> ResultadoSimulacao | None:
     pagina.goto(s.URL_SIMULACAO)
     campo = pagina.locator(s.CPF)
     with pagina.expect_response(lambda r: s.API_PRE_SIMULACAO in r.url):
         _digitar_e_sair(campo, re.sub(r"\D", "", pedido.cpf))
-    informar_nascimento(pagina, pedido.data_nascimento, _digitar_e_sair)
-    try:
-        _esperar_habilitado(pagina.locator(s.PLACA), "O BV não liberou o veículo após a pré-análise", erro=PortalIndisponivel)
-    except PortalIndisponivel:
-        if data_em_branco(pagina):
-            raise ErroRobo(
-                "O BV pediu a data de nascimento e o campo continuou em branco. "
-                "Confira a data no lead e simule de novo."
-            )
-        raise
+    recusa = aguardar_pre_analise(pagina, pedido.data_nascimento, _digitar_e_sair)
+    if recusa:
+        return ler_resultado_reprovado(recusa)
     _fechar_historico(pagina)
+    return None
 
 
 def _preencher_veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:
