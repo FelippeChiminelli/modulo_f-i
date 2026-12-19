@@ -40,15 +40,18 @@ PARCELAS TAXA A.M.
 TELA = "Convencional 48x R$ 2.826,23 Vencimento da 1ª parcela em 11/01/2027 Eu quero esse"
 
 
+SUJEITO = {**SIMULACAO, "ValorEntrada": 66000}
+
+
 def test_le_simulacao_em_analise_com_prazos_do_modal():
-    resultado = ler_simulacao(SIMULACAO, MODAL, TELA)
+    resultado = ler_simulacao(SUJEITO, MODAL, TELA)
     assert resultado.status == "aprovado"
     assert resultado.mensagem.startswith("Sujeito à análise")
     assert "Troca Sempre" in resultado.mensagem
     assert [p.prazo for p in resultado.parcelas] == [48, 24, 36, 60]
     assert resultado.parcelas[0].valor == Decimal("2826.23")
     assert {p.situacao for p in resultado.parcelas} == {"avaliar"}
-    assert resultado.valor_financiado == Decimal("77000")
+    assert resultado.valor_financiado == Decimal("44000")
     assert resultado.cet_anual == Decimal("30.59")
     assert [s.nome for s in resultado.seguros] == ["Prestamista (SPF Plus)", "Auto (Protege Plus 12 meses)"]
     assert [t.valor for t in resultado.tarifas] == [Decimal("1199"), Decimal("699"), Decimal("304.91")]
@@ -57,25 +60,53 @@ def test_le_simulacao_em_analise_com_prazos_do_modal():
     assert resultado.veiculo == "VOLKSWAGEN GOL 1.0"
 
 
+def test_regua_cinza_nao_marca_reprovado():
+    resultado = ler_simulacao(SIMULACAO, MODAL, TELA)
+    assert resultado.status == "aprovado"
+    assert resultado.parcelas
+    assert {p.situacao for p in resultado.parcelas} == {"avaliar"}
+
+
+def test_regua_na_faixa_pre_aprovada_aprova():
+    dados = {
+        **SIMULACAO,
+        "ValorEntrada": 66000,
+        "Regua": {"ValorBaixaProbabilidade": 20, "ValorSujeitoAprovacao": 30, "ValorCreditoPreAprovado": 50},
+    }
+    resultado = ler_simulacao(dados, MODAL)
+    assert resultado.status == "aprovado"
+    assert resultado.mensagem.startswith("Crédito pré-aprovado")
+    assert {p.situacao for p in resultado.parcelas} == {"aprovado"}
+    assert resultado.entrada_minima == Decimal("55000")
+
+
 def test_pre_aprovado_marca_parcelas_aprovadas():
-    resultado = ler_simulacao({**SIMULACAO, "FlagPreAprovado": True}, MODAL)
+    resultado = ler_simulacao({**SUJEITO, "FlagPreAprovado": True}, MODAL)
     assert resultado.mensagem.startswith("Crédito pré-aprovado")
     assert {p.situacao for p in resultado.parcelas} == {"aprovado"}
 
 
 def test_sem_modal_usa_parcela_com_seguros():
-    resultado = ler_simulacao(SIMULACAO)
+    resultado = ler_simulacao(SUJEITO)
     assert [(p.prazo, p.valor) for p in resultado.parcelas] == [(48, Decimal("2826.23"))]
 
 
 def test_ignora_modal_de_outro_plano():
-    resultado = ler_simulacao(SIMULACAO, MODAL.replace("6160305", "7770001"))
+    resultado = ler_simulacao(SUJEITO, MODAL.replace("6160305", "7770001"))
     assert [p.prazo for p in resultado.parcelas] == [48]
 
 
 def test_regua_indica_entrada_para_pre_aprovar():
-    dados = {**SIMULACAO, "Regua": {"ValorCreditoPreAprovado": 40}}
-    assert "entrada a partir de 40%" in ler_simulacao(dados).mensagem
+    dados = {
+        **SIMULACAO,
+        "ValorEntrada": 33000,
+        "Regua": {"ValorBaixaProbabilidade": 20, "ValorSujeitoAprovacao": 40, "ValorCreditoPreAprovado": 40},
+    }
+    resultado = ler_simulacao(dados)
+    assert resultado.status == "aprovado"
+    assert "entrada a partir de" in resultado.mensagem
+    assert "60%" in resultado.mensagem
+    assert resultado.entrada_minima == Decimal("66000")
 
 
 def test_sem_parcela_e_portal_indisponivel():
@@ -106,3 +137,19 @@ def test_validar_exige_campos_do_carbank(mudanca):
 
 def test_validar_aceita_pedido_completo():
     validar(PEDIDO)
+
+
+def test_avisa_quando_a_simulacao_usou_a_entrada_da_faixa_laranja():
+    resultado = ler_simulacao(SUJEITO, MODAL, TELA, entrada_pedida=Decimal("33000"))
+    assert resultado.status == "aprovado"
+    assert resultado.entrada == Decimal("66000")
+    assert "R$ 33.000,00" in resultado.mensagem
+    assert "R$ 66.000,00" in resultado.mensagem
+    assert "laranja" in resultado.mensagem.casefold()
+
+
+def test_taxa_do_prazo_vem_do_modal_quando_o_json_ficou_na_entrada_cinza():
+    dados = {**SUJEITO, "TaxaClienteMes": 2.10, "TaxaClienteAno": 28.00}
+    resultado = ler_simulacao(dados, MODAL, TELA)
+    assert resultado.taxa_mensal == Decimal("1.96")
+    assert resultado.parcelas[0].prazo == 48

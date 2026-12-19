@@ -10,6 +10,7 @@ from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
 from app.robos.carbank import seletores as s
+from app.robos.carbank.ajuste import ajustar_para_laranja
 from app.robos.carbank.formulario import preencher_e_calcular, validar
 from app.robos.carbank.leitura import ler_simulacao
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
@@ -39,8 +40,9 @@ def simular(
         try:
             _entrar(pagina, usuario, senha)
             dados = preencher_e_calcular(pagina, pedido)
+            dados = ajustar_para_laranja(pagina, dados)
             texto_prazos, texto_tela = _ler_prazos(pagina)
-            return ler_simulacao(dados, texto_prazos, texto_tela)
+            return ler_simulacao(dados, texto_prazos, texto_tela, entrada_pedida=pedido.entrada)
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, s.AVISOS)
             salvar_captura(pagina, pasta_capturas, "carbank")

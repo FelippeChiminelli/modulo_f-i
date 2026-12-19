@@ -29,6 +29,7 @@ VERSAO_ABRIR = "#versao .ngx-select__toggle"
 VERSAO_OPCAO = "#versao .ngx-select__item"
 VALOR_VEICULO = "#ValorFinanciado"
 VALOR_ENTRADA = "#ValorEntrada"
+PERCENTUAL_ENTRADA = "#PercentualEntrada"
 BOTAO_CALCULAR = "Calcular"
 ERRO_CAMPO = ".text-danger:visible"
 
@@ -39,6 +40,7 @@ API_SIMULACAO = "/api/v1/simulacao"
 # O primeiro cartão é o Financiamento Convencional, o único que o robô lê.
 CARTAO_OFERTA = ".oferta-box"
 AVISO_CARTAO = ".alert-danger"
+REGUA_SLIDER = "app-regua-pre-analise input.custom-range"
 
 BOTAO_PRAZOS = "+ prazos"
 MODAL = ".modal.show"
