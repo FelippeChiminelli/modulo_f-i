@@ -9,12 +9,21 @@ import time
 from pathlib import Path
 
 from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
+from playwright.sync_api import TimeoutError as TempoEsgotado
 
+from app.robos import orientacao as o
 from app.robos.bradesco import seletores as s
 from app.robos.bradesco.formulario import preencher_e_simular
 from app.robos.bradesco.leitura import ler_ofertas
-from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao
+from app.robos.modelos import (
+    CadastroLoja,
+    CredencialInvalida,
+    ErroRobo,
+    PedidoSimulacao,
+    PortalIndisponivel,
+    ResultadoSimulacao,
+)
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
 from app.simulacoes.mensagens import limpar_aviso
@@ -22,6 +31,7 @@ from app.simulacoes.mensagens import limpar_aviso
 ESPERA_MS = 30_000
 ESPERA_ABERTURA_MS = 120_000
 ESPERA_LOGIN_S = 40
+ESPERA_ENTRAR_MS = 10_000
 VIEWPORT = {"width": 1440, "height": 1400}
 _AVISOS = (s.DIALOGO, s.ERRO_LOGIN)
 _SENHA_RECUSADA = re.compile(r"senha|usu[áa]rio|cpf|inv[áa]lid|incorret|bloquead", re.IGNORECASE)
@@ -38,6 +48,7 @@ def simular(
 ) -> ResultadoSimulacao:
     # O login passa por reCAPTCHA; sem bloquear nada, o navegador parece um navegador comum.
     # O token fica na memória da página, então não há sessão para reaproveitar entre simulações.
+    cpf_do_parceiro(usuario)
     with abrir_pagina(
         proxy_socks, visivel, canal, espera_ms=ESPERA_MS, viewport=VIEWPORT, bloquear_recursos=False
     ) as pagina:
@@ -84,8 +95,32 @@ def _adiar_troca_de_senha(pagina: Page) -> str | None:
     return nota or "O Bradesco pediu a troca da senha desta loja. Troque no portal e atualize em F&I › Credenciais dos bancos."
 
 
+def cpf_do_parceiro(usuario: str) -> str:
+    """O login Parceiro aceita só CPF. Letra no usuário vira cadastro, não instabilidade."""
+    texto = (usuario or "").strip()
+    if any(c.isalpha() for c in texto):
+        raise CadastroLoja(f"O login do Bradesco Parceiro pede o CPF. O usuário cadastrado não é um CPF. {o.NA_CREDENCIAL}")
+    digitos = "".join(c for c in texto if c.isdigit())
+    if len(digitos) == 10:
+        digitos = digitos.zfill(11)
+    if len(digitos) != 11:
+        raise CadastroLoja(f"O login do Bradesco Parceiro pede o CPF com 11 dígitos. {o.NA_CREDENCIAL}")
+    return digitos
+
+
+def _clicar_entrar(pagina: Page, espera_ms: int = ESPERA_ENTRAR_MS) -> None:
+    """O Entrar nasce cinza e só libera com CPF e senha válidos na tela."""
+    entrar = pagina.get_by_role("button", name=s.BOTAO_ENTRAR)
+    try:
+        expect(entrar).to_be_enabled(timeout=espera_ms)
+    except (TempoEsgotado, AssertionError) as erro:
+        raise PortalIndisponivel("O Bradesco não liberou o botão Entrar depois do CPF e da senha.") from erro
+    entrar.click()
+
+
 def _entrar(pagina: Page, usuario: str, senha: str) -> str | None:
     """Devolve o aviso de senha para vencer, quando o Bradesco mostra."""
+    cpf = cpf_do_parceiro(usuario)
     try:
         pagina.goto(s.URL_LOGIN, wait_until="commit", timeout=ESPERA_ABERTURA_MS)
         pagina.get_by_role("button", name=s.BOTAO_ENTRAR).wait_for(timeout=ESPERA_ABERTURA_MS)
@@ -93,11 +128,11 @@ def _entrar(pagina: Page, usuario: str, senha: str) -> str | None:
         raise PortalIndisponivel(f"Portal do Bradesco não abriu: {erro.message.splitlines()[0]}") from erro
     # Digitado tecla a tecla: o reCAPTCHA pontua o comportamento na página.
     pagina.wait_for_timeout(2_000)
-    for seletor, texto in ((s.USUARIO, "".join(c for c in usuario if c.isdigit())), (s.SENHA, senha)):
+    for seletor, texto in ((s.USUARIO, cpf), (s.SENHA, senha)):
         campo = pagina.locator(seletor)
         campo.click()
         campo.press_sequentially(texto, delay=60)
-    pagina.get_by_role("button", name=s.BOTAO_ENTRAR).click()
+    _clicar_entrar(pagina)
     limite = time.monotonic() + ESPERA_LOGIN_S
     aviso_senha = None
     while time.monotonic() < limite:

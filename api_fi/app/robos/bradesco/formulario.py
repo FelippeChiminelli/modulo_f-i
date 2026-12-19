@@ -82,10 +82,9 @@ def _informar_placa(pagina: Page, pedido: PedidoSimulacao) -> None:
     """A placa preenche ano e modelo; com mais de uma versão, o Bradesco pergunta qual."""
     digitar_texto(pagina.locator(s.PLACA), pedido.placa, "Placa")
     veiculo = pagina.locator(s.VEICULO)
-    dialogo = pagina.locator(s.DIALOGO)
     limite = time.monotonic() + ESPERA_PLACA_S
     while time.monotonic() < limite:
-        if dialogo.count() and dialogo.first.is_visible():
+        if _dialogo_de_versoes(pagina) is not None:
             _escolher_versao(pagina, pedido.versao)
             return
         if veiculo.input_value().strip():
@@ -94,8 +93,28 @@ def _informar_placa(pagina: Page, pedido: PedidoSimulacao) -> None:
     raise ErroRobo(o.placa_nao_encontrada("O Bradesco"))
 
 
+def _dialogo_de_versoes(pagina: Page):
+    """O Bradesco às vezes abre o mesmo pedido de versão duas vezes; o de cima cobre o de baixo."""
+    dialogos = pagina.locator(s.DIALOGO)
+    for indice in range(dialogos.count() - 1, -1, -1):
+        dialogo = dialogos.nth(indice)
+        if dialogo.is_visible() and dialogo.locator(s.OPCAO_VERSAO).count():
+            return dialogo
+    return None
+
+
 def _escolher_versao(pagina: Page, versao: str | None) -> None:
-    dialogo = pagina.locator(s.DIALOGO).first
+    limite = time.monotonic() + ESPERA_PLACA_S
+    while time.monotonic() < limite:
+        dialogo = _dialogo_de_versoes(pagina)
+        if dialogo is None:
+            return
+        _confirmar_versao(dialogo, versao)
+        dialogo.wait_for(state="hidden")
+    raise PortalIndisponivel("O Bradesco manteve aberto o pedido da versão do veículo.")
+
+
+def _confirmar_versao(dialogo, versao: str | None) -> None:
     opcoes = dialogo.locator(s.OPCAO_VERSAO)
     opcoes.first.wait_for()
     textos = [" ".join(t.split()) for t in opcoes.all_inner_texts()]
@@ -105,7 +124,6 @@ def _escolher_versao(pagina: Page, versao: str | None) -> None:
         raise VersaoAmbigua(unicos)
     opcoes.nth(alvo).click()
     dialogo.get_by_role("button", name=s.BOTAO_CONFIRMAR).click()
-    dialogo.wait_for(state="detached")
 
 
 def _indice_da_versao(textos: list[str], versao: str) -> int | None:
