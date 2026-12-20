@@ -11,9 +11,16 @@ from typing import Any
 from app.robos.json_portal import decimal_ou_none, inteiro_ou_none, texto_ou_none
 from app.robos.modelos import OpcaoParcela, PortalIndisponivel, ResultadoSimulacao, Seguro, Tarifa
 from app.robos.orientacao import seguros_incluidos
+from app.robos.safra.regua import (
+    FAROL_BOA_CHANCE,
+    condicoes_do_prazo,
+    cor_da_entrada,
+    entrada_boa_chance,
+    entrada_usada,
+    farol_da_entrada,
+)
 from app.robos.valores import formatar_reais
 
-FAROL_BOA_CHANCE = 3
 _SFR = re.compile(r"\bSFR\s+(R\d+)\b")
 _TARIFAS = (
     ("Tarifa de cadastro", "valorTC"),
@@ -33,7 +40,7 @@ def ler_simulacao(
     if not calculos:
         raise PortalIndisponivel("O Safra não devolveu as parcelas da simulação")
     pedida = entrada or Decimal(0)
-    entrada = _entrada_usada(dados) or pedida
+    entrada = entrada_usada(dados) or pedida
     farois = {inteiro_ou_none(f.get("prazo")): f.get("condicoes") or [] for f in dados.get("condicoesFarol") or []}
     escolhido = calculos[-1]
     prazo = inteiro_ou_none(escolhido.get("prazo"))
@@ -45,11 +52,21 @@ def ler_simulacao(
     parcelas.sort(key=lambda p: p.prazo != prazo)
     seguros = _seguros(dados, escolhido)
     financiado = decimal_ou_none(escolhido.get("valorFinanciado"))
-    mensagem = _mensagem(parcelas[0].situacao, farois.get(prazo, []), prazo, seguros)
+    condicoes = farois.get(prazo, []) or condicoes_do_prazo(dados, prazo)
+    mensagem = _mensagem(parcelas[0].situacao, condicoes, prazo, seguros)
 
     return ResultadoSimulacao(
         status="aprovado",
-        mensagem=" ".join(p for p in (_nota_entrada(pedida, entrada, minima, maxima), mensagem) if p),
+        mensagem=" ".join(
+            p
+            for p in (
+                _nota_entrada(pedida, entrada, minima, maxima, condicoes),
+                _nota_cinza(pedida, entrada, condicoes),
+                mensagem,
+                _aviso_cor(condicoes, entrada),
+            )
+            if p
+        ),
         veiculo=_veiculo(veiculo),
         valor_veiculo=valor_veiculo,
         entrada=entrada,
@@ -71,15 +88,6 @@ def ler_simulacao(
     )
 
 
-def farol_da_entrada(condicoes: list[dict[str, Any]], entrada: Decimal) -> int | None:
-    for condicao in condicoes:
-        minima = decimal_ou_none(condicao.get("entradaMinima")) or Decimal(0)
-        maxima = decimal_ou_none(condicao.get("entradaMaxima"))
-        if entrada >= minima and (maxima is None or entrada <= maxima):
-            return inteiro_ou_none(condicao.get("farol"))
-    return None
-
-
 def _situacao(farois: dict, calculo: dict[str, Any], entrada: Decimal) -> str:
     farol = farol_da_entrada(farois.get(inteiro_ou_none(calculo.get("prazo")), []), entrada)
     if farol is None:
@@ -87,28 +95,47 @@ def _situacao(farois: dict, calculo: dict[str, Any], entrada: Decimal) -> str:
     return "aprovado" if farol >= FAROL_BOA_CHANCE else "avaliar"
 
 
-def _entrada_usada(dados: dict[str, Any]) -> Decimal | None:
-    """Fora da faixa, o Safra troca a entrada pedida (valorEntradaDesejado) pela que ele sugere."""
-    valores = ((dados.get("simulacaoFinanciamento") or {}).get("detalhes") or {}).get("valores") or {}
-    usada = decimal_ou_none(valores.get("valorEntrada"))
-    return usada.quantize(Decimal("0.01")) if usada else None
-
-
 def _faixa_da_entrada(dados: dict[str, Any], prazo: int | None) -> tuple[Decimal | None, Decimal | None]:
     farol = next((f for f in dados.get("condicoesFarol") or [] if inteiro_ou_none(f.get("prazo")) == prazo), {})
     return decimal_ou_none(farol.get("entradaMinimaSlider")), decimal_ou_none(farol.get("entradaMaximaSlider"))
 
 
-def _nota_entrada(pedida: Decimal, usada: Decimal, minima: Decimal | None, maxima: Decimal | None) -> str | None:
+def _nota_entrada(
+    pedida: Decimal, usada: Decimal, minima: Decimal | None, maxima: Decimal | None, condicoes: list[dict[str, Any]]
+) -> str | None:
     if pedida == usada:
         return None
     if minima is not None and pedida < minima:
         motivo = f"abaixo do mínimo de {formatar_reais(minima)}"
     elif maxima is not None and pedida > maxima:
         motivo = f"acima do máximo de {formatar_reais(maxima)}"
+    elif _subiu_da_cinza(pedida, usada, condicoes):
+        return None
     else:
         motivo = "fora da faixa aceita"
     return f"A entrada de {formatar_reais(pedida)} ficou {motivo} do Safra; a simulação usou {formatar_reais(usada)}."
+
+
+def _nota_cinza(pedida: Decimal, usada: Decimal, condicoes: list[dict[str, Any]]) -> str | None:
+    if not _subiu_da_cinza(pedida, usada, condicoes):
+        return None
+    return (
+        f"A entrada de {formatar_reais(pedida)} ficou na régua cinza do Safra; "
+        f"a simulação usou {formatar_reais(usada)}."
+    )
+
+
+def _aviso_cor(condicoes: list[dict[str, Any]], entrada: Decimal) -> str | None:
+    cor = cor_da_entrada(condicoes, entrada)
+    if not cor:
+        return None
+    return f"A entrada apresentada no card está na régua {cor}."
+
+
+def _subiu_da_cinza(pedida: Decimal, usada: Decimal, condicoes: list[dict[str, Any]]) -> bool:
+    if pedida == usada:
+        return False
+    return farol_da_entrada(condicoes, pedida) == 1 and (farol_da_entrada(condicoes, usada) or 0) >= FAROL_BOA_CHANCE
 
 
 def _mensagem(situacao: str, condicoes: list[dict[str, Any]], prazo: int, seguros: list[Seguro]) -> str:
@@ -116,21 +143,11 @@ def _mensagem(situacao: str, condicoes: list[dict[str, Any]], prazo: int, seguro
         partes = ["Pré-analisado pelo Safra com boa chance de aprovação."]
     else:
         partes = ["Pré-analisado pelo Safra com menor chance de aprovação: as parcelas são sujeitas à análise."]
-        minima = _entrada_boa_chance(condicoes)
+        minima = entrada_boa_chance(condicoes)
         if minima:
             partes.append(f"Com entrada a partir de {formatar_reais(minima)} ({prazo}x) a chance fica boa.")
     partes.append(seguros_incluidos([seguro.nome for seguro in seguros]))
     return " ".join(p for p in partes if p)
-
-
-def _entrada_boa_chance(condicoes: list[dict[str, Any]]) -> Decimal | None:
-    minimas = [
-        decimal_ou_none(c.get("entradaMinima"))
-        for c in condicoes
-        if (inteiro_ou_none(c.get("farol")) or 0) >= FAROL_BOA_CHANCE
-    ]
-    minimas = [m for m in minimas if m is not None]
-    return min(minimas) if minimas else None
 
 
 def _parcela(calculo: dict[str, Any]) -> Decimal | None:

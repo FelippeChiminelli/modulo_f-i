@@ -33,6 +33,8 @@ def ler_resultado_aprovado(
     vencimento = _VENCIMENTO.search(_valor_apos(linhas, "Vencimento da parcela") or "")
     entrada = _reais_apos(linhas, "Entrada:")
     seguros = _ler_seguros(_secao(linhas, "Produtos selecionados", "Taxas e impostos"))
+    # O card compara com os outros bancos: financiado é o crédito do veículo, sem seguro, tarifa e IOF.
+    liberado = _reais_apos(linhas, "Valor Liberado")
 
     return ResultadoSimulacao(
         status="aprovado",
@@ -42,8 +44,8 @@ def ler_resultado_aprovado(
         entrada=entrada,
         entrada_minima=minimo,
         entrada_maxima=maximo,
-        valor_liberado=_reais_apos(linhas, "Valor Liberado"),
-        valor_financiado=_reais_apos(linhas, "Valor financiado"),
+        valor_liberado=liberado,
+        valor_financiado=liberado,
         prazo_selecionado=prazo.prazo if prazo else None,
         parcelas=[p for p in map(_ler_parcela, opcoes_parcela) if p],
         taxa_mensal=_percentual_apos(linhas, "Taxa de juros mensal"),

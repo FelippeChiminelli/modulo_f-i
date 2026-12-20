@@ -77,7 +77,41 @@ def test_farol_cinza_fica_sujeito_a_analise_com_entrada_sugerida():
     assert {p.prazo: p.situacao for p in resultado.parcelas} == {60: "avaliar", 36: "aprovado"}
     assert resultado.mensagem.startswith("Pré-analisado pelo Safra com menor chance")
     assert "R$ 53.160,00 (60x)" in resultado.mensagem
-    assert resultado.mensagem.endswith("Valores com SAFRA SEGURADORA - (SAFRA 6- 5,60) VIDA + INV.PERM + DESEMP. incluído.")
+    assert "Valores com SAFRA SEGURADORA - (SAFRA 6- 5,60) VIDA + INV.PERM + DESEMP. incluído." in resultado.mensagem
+    assert "A entrada apresentada no card está na régua cinza." in resultado.mensagem
+
+
+def test_card_avisa_a_cor_da_regua_da_entrada_mostrada():
+    cinza = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+    verde = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("60000"), TELA)
+    azul = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("90000"), TELA)
+    assert "A entrada apresentada no card está na régua cinza." in cinza.mensagem
+    assert "A entrada apresentada no card está na régua verde." in verde.mensagem
+    assert "A entrada apresentada no card está na régua azul." in azul.mensagem
+
+
+def test_quando_a_entrada_sobe_da_cinza_o_card_avisa_a_troca():
+    detalhes = {**FAROL["simulacaoFinanciamento"]["detalhes"], "valores": {"valorEntrada": 53160.0}}
+    dados = {**FAROL, "simulacaoFinanciamento": {"detalhes": detalhes}}
+
+    resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+
+    assert resultado.entrada == Decimal("53160.00")
+    assert "A entrada de R$ 50.000,00 ficou na régua cinza do Safra" in resultado.mensagem
+    assert "a simulação usou R$ 53.160,00" in resultado.mensagem
+    assert "A entrada apresentada no card está na régua verde." in resultado.mensagem
+
+
+def test_sem_faixa_verde_a_entrada_cinza_permanece_e_o_card_avisa():
+    farol = [{"prazo": 60, "condicoes": [{"farol": 1, "entradaMinima": 0.0, "entradaMaxima": 127900.0}]}]
+    dados = {**FAROL, "condicoesFarol": farol, "executarCalculoPricingResponse": [_calculo(60, 2705.871271)]}
+
+    resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
+
+    assert resultado.entrada == Decimal("50000")
+    assert resultado.parcelas[0].situacao == "avaliar"
+    assert "A entrada apresentada no card está na régua cinza." in resultado.mensagem
+    assert "a simulação usou" not in resultado.mensagem
 
 
 def test_card_lista_todos_os_seguros_incluidos():
@@ -92,9 +126,8 @@ def test_card_lista_todos_os_seguros_incluidos():
 
     resultado = ler_simulacao(dados, VEICULO, Decimal("132900"), Decimal("60000"), TELA)
 
-    assert resultado.mensagem.endswith(
-        "Valores com SAFRA SEGURADORA - VIDA, PARCELA PROTEGIDA e BENS PROTEGIDOS AUTO incluídos."
-    )
+    assert "Valores com SAFRA SEGURADORA - VIDA, PARCELA PROTEGIDA e BENS PROTEGIDOS AUTO incluídos." in resultado.mensagem
+    assert "A entrada apresentada no card está na régua verde." in resultado.mensagem
     assert [s.nome for s in resultado.seguros] == ["SAFRA SEGURADORA - VIDA", "PARCELA PROTEGIDA", "BENS PROTEGIDOS AUTO"]
 
 

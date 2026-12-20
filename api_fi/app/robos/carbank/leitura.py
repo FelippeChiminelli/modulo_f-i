@@ -18,6 +18,7 @@ _PRE_APROVADO = "Crédito pré-aprovado pelo Aprova+ do Carbank."
 _EM_ANALISE = "Sujeito à análise de crédito no Aprova+ do Carbank: as parcelas não são uma aprovação."
 _BAIXA = "A régua do Aprova+ do Carbank indica baixa probabilidade de aprovação com esta entrada."
 _TROCA_SEMPRE = "O Carbank também oferece o Troca Sempre (parcelas menores com residual), que não foi simulado."
+_COR_DA_FAIXA = {"baixa": "cinza", "sujeito": "laranja", "pre_aprovado": "azul"}
 _TARIFAS = (
     ("Tarifa de cadastro", "ValorTAC"),
     ("Tarifa de avaliação do bem", "ValorTarifaAvaliacao"),
@@ -86,6 +87,9 @@ def _mensagem(dados: dict[str, Any], faixa: str, entrada_pedida: Decimal | None,
     if pacote:
         partes.append(f"Parcela com os seguros do pacote {pacote}.")
     partes.append(_TROCA_SEMPRE)
+    cor = _COR_DA_FAIXA.get(faixa)
+    if cor:
+        partes.append(f"A entrada apresentada no card está na régua {cor}.")
     return " ".join(partes)
 
 

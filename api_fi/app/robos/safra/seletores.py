@@ -23,8 +23,11 @@ USADO = "button[name=Usado]"
 PLACA = "#placa"
 VALOR_VEICULO = "#valorVeiculo"
 VALOR_ENTRADA = "#valorEntrada"
+# Na tela do Farol o campo da entrada muda de id; o RECALCULAR só aparece depois de alterá-la.
+VALOR_ENTRADA_RESULTADO = "#valor-entrada"
 # O texto aparece em maiúsculas só pelo CSS.
 BOTAO_SIMULAR = re.compile(r"^\s*simular\s*$", re.IGNORECASE)
+BOTAO_RECALCULAR = re.compile(r"^\s*recalcular\s*$", re.IGNORECASE)
 MARCA_RESULTADO = "SFR"
 
 API_SERASA = "/Consultas/ConsultaSerasaCadastralPF"

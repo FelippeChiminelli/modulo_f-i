@@ -148,6 +148,25 @@ def test_avisa_quando_a_simulacao_usou_a_entrada_da_faixa_laranja():
     assert "laranja" in resultado.mensagem.casefold()
 
 
+def test_card_avisa_a_cor_da_regua_da_entrada_mostrada():
+    cinza = ler_simulacao(SIMULACAO, MODAL, TELA)
+    laranja = ler_simulacao(SUJEITO, MODAL, TELA)
+    azul = ler_simulacao(
+        {
+            **SIMULACAO,
+            "ValorEntrada": 66000,
+            "Regua": {"ValorBaixaProbabilidade": 20, "ValorSujeitoAprovacao": 30, "ValorCreditoPreAprovado": 50},
+        },
+        MODAL,
+    )
+    ajustada = ler_simulacao(SUJEITO, MODAL, TELA, entrada_pedida=Decimal("33000"))
+
+    assert "A entrada apresentada no card está na régua cinza." in cinza.mensagem
+    assert "A entrada apresentada no card está na régua laranja." in laranja.mensagem
+    assert "A entrada apresentada no card está na régua azul." in azul.mensagem
+    assert "A entrada apresentada no card está na régua laranja." in ajustada.mensagem
+
+
 def test_taxa_do_prazo_vem_do_modal_quando_o_json_ficou_na_entrada_cinza():
     dados = {**SUJEITO, "TaxaClienteMes": 2.10, "TaxaClienteAno": 28.00}
     resultado = ler_simulacao(dados, MODAL, TELA)

@@ -14,6 +14,7 @@ from app.robos import orientacao as o
 from app.robos.modelos import CredencialInvalida, ErroRobo, PedidoSimulacao, PortalIndisponivel, ResultadoSimulacao, VersaoAmbigua
 from app.robos.navegador import abrir_pagina
 from app.robos.safra import seletores as s
+from app.robos.safra.ajuste import ajustar_para_verde
 from app.robos.safra.formulario import preencher_e_simular, validar
 from app.robos.safra.leitura import ler_simulacao
 from app.robos.tela import aviso_visivel, salvar_captura
@@ -50,6 +51,7 @@ def simular(
             _entrar(pagina, usuario, senha)
             _abrir_simulador(pagina)
             dados, veiculo = preencher_e_simular(pagina, pedido)
+            dados = ajustar_para_verde(pagina, dados)
             texto_tela = _texto_do_resultado(pagina)
             return ler_simulacao(dados, veiculo, pedido.valor_veiculo, pedido.entrada, texto_tela)
         except VersaoAmbigua:

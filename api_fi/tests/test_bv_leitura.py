@@ -97,7 +97,7 @@ def test_le_valores_principais():
     assert resultado.entrada_minima == Decimal("7590.00")
     assert resultado.entrada_maxima == Decimal("72900.00")
     assert resultado.valor_liberado == Decimal("68310.00")
-    assert resultado.valor_financiado == Decimal("80300.53")
+    assert resultado.valor_financiado == Decimal("68310.00")
     assert resultado.primeiro_vencimento == "30/12/2026"
     assert resultado.tabela_comercial == "FEIRAOBV"
     assert resultado.retorno == "T00"
