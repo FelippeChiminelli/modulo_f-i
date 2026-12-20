@@ -35,6 +35,8 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     prazo = _prazo(custos) or parcelas[0].prazo
     parcelas.sort(key=lambda parcela: parcela.prazo != prazo)
     seguros = _seguros(principal, custos)
+    # O card compara com os outros bancos: financiado é o crédito do veículo, sem seguro, tarifa e IOF.
+    solicitado = _reais(custos, "Valor solicitado do veículo")
 
     return ResultadoSimulacao(
         status="aprovado",
@@ -44,8 +46,8 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
         entrada=_reais(custos, "Valor da entrada"),
         entrada_minima=_reais(principal, "Entrada mínima"),
         entrada_maxima=_reais(principal, "Entrada máxima"),
-        valor_liberado=_reais(custos, "Valor solicitado do veículo"),
-        valor_financiado=_reais(custos, "Total a financiar"),
+        valor_liberado=solicitado,
+        valor_financiado=solicitado,
         prazo_selecionado=prazo,
         parcelas=parcelas,
         taxa_mensal=_percentual(custos, r"Taxa de juros do veículo"),

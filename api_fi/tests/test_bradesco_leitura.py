@@ -57,7 +57,7 @@ def test_le_parcelas_custos_e_taxas():
     assert resultado.entrada_minima == Decimal("10290.00")
     assert resultado.entrada_maxima == Decimal("92610.00")
     assert resultado.valor_liberado == Decimal("72900.00")
-    assert resultado.valor_financiado == Decimal("82797.77")
+    assert resultado.valor_financiado == Decimal("72900.00")
     assert resultado.prazo_selecionado == 48
     assert [p.prazo for p in resultado.parcelas] == [48, 60, 36, 12]
     assert resultado.parcelas[0].valor == Decimal("2589.88")
