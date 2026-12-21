@@ -27,18 +27,33 @@ def _abrir_proposta(pagina: Page) -> None:
     botao = pagina.get_by_role("button", name=s.BOTAO_VER_PROPOSTA)
     despesas = pagina.get_by_text("Despesas e tarifas", exact=True).first
     try:
-        for tentativa in range(2):
+        _esperar_esqueleto(pagina)
+        if botao.count():
+            botao.first.click()
+        try:
+            ainda_nas_ofertas = botao.count() > 0
+            despesas.wait_for(
+                state="visible",
+                timeout=8_000 if ainda_nas_ofertas else ESPERA_PROPOSTA_MS,
+            )
+            return
+        except TempoEsgotado:
+            pass
+        if _pode_recarregar(pagina) and botao.count() == 0:
+            pagina.reload(wait_until="domcontentloaded")
+        else:
             _esperar_esqueleto(pagina)
             if botao.count():
                 botao.first.click()
-            try:
-                despesas.wait_for(state="visible", timeout=ESPERA_PROPOSTA_MS if tentativa else 8_000)
-                return
-            except TempoEsgotado:
-                if tentativa:
-                    raise
+        _esperar_esqueleto(pagina)
+        despesas.wait_for(state="visible", timeout=ESPERA_PROPOSTA_MS)
     except (ErroPlaywright, TempoEsgotado) as erro:
         raise PortalIndisponivel("O Pan não abriu os detalhes da proposta") from erro
+
+
+def _pode_recarregar(pagina: Page) -> bool:
+    """No HTML de teste a página é about:blank; no portal o reload precisa continuar nos detalhes."""
+    return pagina.url.startswith("http")
 
 
 def _esperar_esqueleto(pagina: Page) -> None:

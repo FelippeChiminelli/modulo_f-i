@@ -90,3 +90,51 @@ def test_espera_o_esqueleto_e_abre_os_detalhes(pagina):
     texto = ler_detalhes_da_proposta(pagina)
 
     assert "Juros a.m. 2,15%" in texto
+
+
+DETALHES_OK = """
+<p>Detalhes da proposta</p>
+<a href="#" id="despesas">Despesas e tarifas</a>
+<div id="custos" hidden><p>Juros a.m. 2,15%</p></div>
+<script>
+  document.querySelector("#despesas").addEventListener("click", (e) => {
+    e.preventDefault();
+    document.querySelector("#custos").hidden = false;
+  });
+</script>
+"""
+
+ESQUELETO = """
+<p>Detalhes da proposta</p>
+<div id="esqueleto">carregando</div>
+"""
+
+OFERTAS = """
+<button type="button" id="abrir">Visualizar proposta</button>
+<script>
+  document.querySelector("#abrir").onclick = () => { location.href = "/proposta"; };
+</script>
+"""
+
+
+def test_recarrega_quando_os_detalhes_ficam_no_esqueleto(pagina, monkeypatch):
+    monkeypatch.setattr("app.robos.pan.proposta.ESPERA_PROPOSTA_MS", 5_000)
+    visitas = {"proposta": 0}
+
+    def atender(rota):
+        url = rota.request.url
+        if url.rstrip("/").endswith("/proposta"):
+            visitas["proposta"] += 1
+            corpo = DETALHES_OK if visitas["proposta"] > 1 else ESQUELETO
+        else:
+            corpo = OFERTAS
+        rota.fulfill(status=200, content_type="text/html", body=corpo)
+
+    pagina.route("https://pan.test/**", atender)
+    pagina.goto("https://pan.test/ofertas")
+
+    texto = ler_detalhes_da_proposta(pagina)
+
+    assert visitas["proposta"] >= 2
+    assert "Juros a.m. 2,15%" in texto
+    assert "Detalhes da proposta" in pagina.locator("body").inner_text()
