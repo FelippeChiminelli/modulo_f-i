@@ -140,7 +140,7 @@ def test_entrada_na_faixa_boa_aprova():
 def test_le_taxas_tarifas_seguro_e_dados_da_tela():
     resultado = ler_simulacao(FAROL, VEICULO, Decimal("132900"), Decimal("50000"), TELA)
     assert resultado.valor_liberado == Decimal("82900")
-    assert resultado.valor_financiado == Decimal("92266.26")
+    assert resultado.valor_financiado == Decimal("82900")
     assert resultado.taxa_mensal == Decimal("2.049841")
     assert resultado.cet_anual == Decimal("34.522658208695")
     assert {t.nome: t.valor for t in resultado.tarifas} == {

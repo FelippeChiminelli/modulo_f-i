@@ -1,6 +1,6 @@
 """Preenche o comparador do Pan até o cartão de parcelas.
 
-Não clica em Visualizar proposta: esse botão abre a contratação.
+Para no cartão de parcelas. Os detalhes saem depois, na tela da proposta.
 """
 
 import re

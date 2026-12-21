@@ -1,7 +1,7 @@
 """Robô do go!PAN Veículos.
 
-Simula até o cartão de parcelas do comparador.
-Nunca abre Visualizar proposta, que segue para a contratação.
+Simula até o cartão de parcelas e abre a proposta só para ler taxas e tarifas.
+Não clica em Prosseguir nem em Enviar para o BNDES.
 """
 
 import logging
@@ -25,7 +25,8 @@ from app.robos.modelos import (
 )
 from app.robos.pan import seletores as s
 from app.robos.pan.formulario import preencher_e_simular
-from app.robos.pan.leitura import ler_ofertas
+from app.robos.pan.leitura import completar_com_detalhes, ler_ofertas
+from app.robos.pan.proposta import ler_detalhes_da_proposta
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, salvar_captura
 
@@ -63,7 +64,10 @@ def simular(
     ) as pagina:
         try:
             _entrar(pagina, usuario, senha, bool(proxy_socks))
-            return ler_ofertas(preencher_e_simular(pagina, pedido))
+            resultado = ler_ofertas(preencher_e_simular(pagina, pedido))
+            if resultado.status == "aprovado":
+                resultado = completar_com_detalhes(resultado, ler_detalhes_da_proposta(pagina))
+            return resultado
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, _AVISOS)
             salvar_captura(pagina, pasta_capturas, "pan")

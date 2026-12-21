@@ -50,6 +50,8 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
     valor_veiculo = _valor_do_veiculo(plano)
     entrada = _reais(custos, "Valor de entrada")
     limites = limites_da_entrada(plano, valor_veiculo, entrada)
+    # O card compara com os outros bancos: financiado é o crédito do veículo, sem seguro, tarifa e IOF.
+    liberado = _reais(custos, "Valor liberado")
 
     return ResultadoSimulacao(
         status="aprovado",
@@ -59,8 +61,8 @@ def ler_ofertas(texto: str) -> ResultadoSimulacao:
         entrada=entrada,
         entrada_minima=limites.get("min"),
         entrada_maxima=limites.get("max"),
-        valor_liberado=_reais(custos, "Valor liberado"),
-        valor_financiado=_reais(custos, "Valor financiado"),
+        valor_liberado=liberado,
+        valor_financiado=liberado,
         prazo_selecionado=prazo,
         parcelas=parcelas,
         taxa_mensal=_percentual(custos, r"Taxa % a\.m"),

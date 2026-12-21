@@ -51,7 +51,8 @@ def ler_simulacao(
     ]
     parcelas.sort(key=lambda p: p.prazo != prazo)
     seguros = _seguros(dados, escolhido)
-    financiado = decimal_ou_none(escolhido.get("valorFinanciado"))
+    # O card compara com os outros bancos: financiado é o crédito do veículo, sem seguro, tarifa e IOF.
+    liberado = valor_veiculo - entrada
     condicoes = farois.get(prazo, []) or condicoes_do_prazo(dados, prazo)
     mensagem = _mensagem(parcelas[0].situacao, condicoes, prazo, seguros)
 
@@ -72,8 +73,8 @@ def ler_simulacao(
         entrada=entrada,
         entrada_minima=minima,
         entrada_maxima=maxima,
-        valor_liberado=valor_veiculo - entrada,
-        valor_financiado=financiado.quantize(Decimal("0.01")) if financiado else valor_veiculo - entrada,
+        valor_liberado=liberado,
+        valor_financiado=liberado,
         prazo_selecionado=prazo,
         parcelas=parcelas,
         taxa_mensal=decimal_ou_none(escolhido.get("taxaEfetiva")),

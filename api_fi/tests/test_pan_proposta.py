@@ -1,0 +1,64 @@
+import pytest
+from playwright.sync_api import sync_playwright
+
+from app.robos.pan.proposta import ler_detalhes_da_proposta
+
+TELA = """
+<button type="button" id="abrir">Visualizar proposta</button>
+<button type="button" id="prosseguir" hidden>Prosseguir</button>
+<section id="proposta" hidden>
+  <p>Vencimento da 1º parcela: 21/01/2027</p>
+  <a href="#" id="despesas">Despesas e tarifas</a>
+  <div id="custos" hidden>
+    <p>Juros a.m. 2,15%</p>
+    <p>CET a.m. 2,59%</p>
+    <p>IOF R$ 1.116,48</p>
+    <p>Retorno R$ 1.286,15</p>
+    <p>Total financiado R$ 38.947,79</p>
+  </div>
+  <p>Retorno PAN</p>
+  <p>R0</p>
+  <p>R1</p>
+  <p>R2</p>
+  <p>R3</p>
+  <p>Tabela</p>
+  <p>Carência</p>
+  <input type="range" name="range-input" min="0" max="3" value="3">
+  <input id="table-value" value="LOJAS PREMIUM|PADRAO LEVES">
+  <button type="button" id="voltar">Voltar</button>
+</section>
+<script>
+  document.querySelector("#abrir").addEventListener("click", () => {
+    document.querySelector("#proposta").hidden = false;
+    document.querySelector("#prosseguir").hidden = false;
+  });
+  document.querySelector("#despesas").addEventListener("click", (e) => {
+    e.preventDefault();
+    document.querySelector("#custos").hidden = false;
+  });
+  document.querySelector("#prosseguir").addEventListener("click", () => {
+    window.__contratou = true;
+  });
+</script>
+"""
+
+
+@pytest.fixture
+def pagina():
+    with sync_playwright() as play:
+        navegador = play.chromium.launch(channel="chrome", headless=True)
+        pagina = navegador.new_page()
+        yield pagina
+        navegador.close()
+
+
+def test_abre_a_proposta_e_le_as_despesas_sem_contratar(pagina):
+    pagina.set_content(TELA)
+
+    texto = ler_detalhes_da_proposta(pagina)
+
+    assert "Juros a.m. 2,15%" in texto
+    assert "IOF R$ 1.116,48" in texto
+    assert "Retorno PAN R3" in texto
+    assert "Tabela LOJAS PREMIUM|PADRAO LEVES" in texto
+    assert pagina.evaluate("window.__contratou || false") is False

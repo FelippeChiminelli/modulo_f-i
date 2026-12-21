@@ -1,4 +1,4 @@
-"""Telas do go!PAN Veículos. A simulação para no comparador, sem abrir a proposta."""
+"""Telas do go!PAN Veículos. A proposta é aberta só para leitura, sem contratar."""
 
 import re
 

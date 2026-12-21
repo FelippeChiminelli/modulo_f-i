@@ -54,7 +54,7 @@ def test_le_parcelas_custos_e_veiculo():
     assert resultado.valor_veiculo == Decimal("107900.00")
     assert resultado.entrada == Decimal("50000.00")
     assert resultado.valor_liberado == Decimal("57900.00")
-    assert resultado.valor_financiado == Decimal("64101.76")
+    assert resultado.valor_financiado == Decimal("57900.00")
     assert resultado.prazo_selecionado == 48
     assert [p.prazo for p in resultado.parcelas] == [48, 60, 36, 24, 12, 6]
     assert resultado.parcelas[0].valor == Decimal("1936.00")
