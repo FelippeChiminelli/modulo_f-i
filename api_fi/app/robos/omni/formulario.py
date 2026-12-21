@@ -6,9 +6,10 @@ from decimal import Decimal
 from typing import Any
 
 from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from app.robos import orientacao as o
+from app.robos.datas import digitos_nascimento
 from app.robos.modelos import ErroRobo, PedidoSimulacao, PortalIndisponivel
 from app.robos.omni import seletores as s
 from app.robos.omni.respostas import Respostas, eh_analise_pendente
@@ -32,7 +33,7 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]
     _abrir_simulacao(pagina)
     if not _informar_cpf(pagina, pedido.cpf, respostas):
         return _recusa(pagina)
-    _informar_telefone(pagina, celular)
+    _informar_telefone(pagina, celular, pedido.data_nascimento)
     veiculo = _informar_placa(pagina, pedido.placa, respostas)
     simulacao = _simular(pagina, respostas)
     if simulacao is None:
@@ -77,11 +78,30 @@ def _informar_cpf(pagina: Page, cpf: str, respostas: Respostas) -> bool:
     return respostas.esperar(chegou, ESPERA_CPF_S, "da consulta do CPF")
 
 
-def _informar_telefone(pagina: Page, celular: str) -> None:
-    """O Omni manda ao cliente, por WhatsApp, o convite do Open Finance."""
+def _informar_telefone(pagina: Page, celular: str, nascimento: str | None = None) -> None:
+    """O Omni manda ao cliente, por WhatsApp, o convite do Open Finance.
+    Em algumas propostas o mesmo passo pede a data de nascimento; sem ela o Continuar fica desligado."""
     digitar_texto(pagina.locator(s.TELEFONE), celular, "Telefone")
-    _botao(pagina, s.BOTAO_CONTINUAR).click()
+    _informar_nascimento(pagina, nascimento)
+    botao = _botao(pagina, s.BOTAO_CONTINUAR)
+    try:
+        expect(botao).to_be_enabled(timeout=10_000)
+    except AssertionError as erro:
+        raise PortalIndisponivel("O Omni não liberou o Continuar depois do celular") from erro
+    botao.click()
     pagina.wait_for_url(f"**{s.URL_VEICULO}", timeout=ESPERA_ETAPA_S * 1000)
+
+
+def _informar_nascimento(pagina: Page, nascimento: str | None) -> None:
+    campo = pagina.locator(s.NASCIMENTO)
+    if not _visivel(campo):
+        return
+    atual = "".join(c for c in campo.first.input_value() if c.isdigit())
+    if len(atual) == 8:
+        return
+    if not nascimento:
+        raise ErroRobo(o.falta_do_cliente("O Omni", "a data de nascimento"))
+    digitar_texto(campo.first, digitos_nascimento(nascimento), "Data de nascimento")
 
 
 def _informar_placa(pagina: Page, placa: str, respostas: Respostas) -> dict[str, Any]:

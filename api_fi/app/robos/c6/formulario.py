@@ -27,7 +27,6 @@ ESPERA_FIPE_MS = 1_500
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     _validar(pedido)
-    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
     campo_cpf = pagina.locator(s.CPF)
     campo_cpf.wait_for(state="visible")
     digitar_texto(campo_cpf, pedido.cpf, "CPF")

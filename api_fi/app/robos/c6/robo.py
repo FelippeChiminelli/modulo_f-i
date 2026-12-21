@@ -46,6 +46,7 @@ def simular(
         fechar_sempre(pagina, s.COMUNICADO, s.FECHAR_COMUNICADO)
         try:
             _entrar(pagina, usuario, senha, pedido.empresa or "")
+            abrir_nova_proposta(pagina)
             return ler_ofertas(preencher_e_simular(pagina, pedido))
         except ErroRobo as erro:
             erro.mensagem_banco = erro.mensagem_banco or aviso_visivel(pagina, _AVISOS)
@@ -63,6 +64,31 @@ def simular(
                 falha.mensagem_banco = aviso
             salvar_captura(pagina, pasta_capturas, "c6")
             raise falha from erro
+
+
+def abrir_nova_proposta(pagina: Page, espera_ms: int = ESPERA_MS) -> None:
+    """O painel às vezes abre pelo endereço, sem o botão. Espera, recarrega uma vez e só então clica."""
+    if not _esperar_botao_nova(pagina, espera_ms):
+        try:
+            pagina.reload(wait_until="domcontentloaded", timeout=espera_ms)
+        except ErroPlaywright:
+            pass
+        if not _esperar_botao_nova(pagina, espera_ms):
+            raise PortalIndisponivel("O C6 não mostrou o botão de nova proposta.")
+    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+
+
+def _esperar_botao_nova(pagina: Page, espera_ms: int) -> bool:
+    botao = pagina.get_by_role("button", name=s.BOTAO_NOVA)
+    limite = time.monotonic() + espera_ms / 1000
+    while time.monotonic() < limite:
+        try:
+            if botao.first.is_visible():
+                return True
+        except ErroPlaywright:
+            pass
+        pagina.wait_for_timeout(200)
+    return False
 
 
 def _entrar(pagina: Page, usuario: str, senha: str, empresa: str) -> None:

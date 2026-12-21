@@ -24,6 +24,7 @@ PESSOA_FISICA = "input[type=radio][value='1']"
 
 CPF = "input[placeholder='Número do CPF do cliente']:visible"
 TELEFONE = "[formcontrolname=telephone]"
+NASCIMENTO = "input[placeholder='Data de nascimento']"
 PLACA = "[formcontrolname=plate]"
 VALOR_VEICULO = "[formcontrolname=vehicleValue]"
 ENTRADA = "[formcontrolname=downPayment]"

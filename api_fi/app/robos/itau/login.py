@@ -10,6 +10,7 @@ import time
 from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 from app.robos import orientacao as o
+from app.robos.itau import login_formulario as formulario
 from app.robos.itau import seletores as s
 from app.robos.modelos import CadastroLoja, CredencialInvalida, ErroRobo, PedirCodigo, PortalIndisponivel
 from app.robos.tela import aviso_visivel, clicar_x_do_aviso
@@ -18,8 +19,32 @@ ESPERA_LOGIN_MS = 30_000
 ESPERA_CODIGO_MS = 20_000
 ESPERA_TELA_BRANCA_S = 4
 TENTATIVAS_CODIGO = 2
+TENTATIVAS_ENVIO = formulario.TENTATIVAS_ENVIO
 AVISOS_LOGIN = ("#input-error", ".kc-feedback-text", "[role='alert']")
 _FRASE_BLOQUEIO = "Seu acesso foi bloqueado, por favor atualize seus dados para continuar."
+
+
+def autenticar(
+    pagina: Page,
+    usuario: str,
+    senha: str,
+    pedir_codigo: PedirCodigo | None = None,
+    espera_login_ms: int = ESPERA_LOGIN_MS,
+    espera_formulario_ms: int = formulario.ESPERA_FORMULARIO_MS,
+) -> None:
+    """Espera o iframe, confere e-mail e senha e reenvia se o Keycloak devolver o login vazio."""
+    for tentativa in range(TENTATIVAS_ENVIO):
+        formulario.esperar_formulario(pagina, espera_formulario_ms)
+        formulario.preencher_credenciais(pagina, usuario, senha)
+        formulario.quadro_login(pagina).locator(s.BOTAO_ENTRAR).click()
+        if _esperar_entrada(pagina, pedir_codigo, espera_login_ms):
+            return
+        if formulario.recusa_na_tela(pagina) or formulario.formulario_otp_visivel(pagina):
+            raise _recusa_login(pagina)
+        if tentativa + 1 < TENTATIVAS_ENVIO and formulario.login_voltou_vazio(pagina):
+            continue
+        break
+    raise _recusa_login(pagina)
 
 
 def entrar(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None = None) -> None:
@@ -38,11 +63,14 @@ def _abrir_portal(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCod
     if _esperar_simulador(pagina, espera_ms=4_000):
         return
 
-    quadro = pagina.frame_locator(s.FRAME_LOGIN)
-    quadro.locator(s.USUARIO).fill(usuario)
-    quadro.locator(s.SENHA).fill(senha)
-    quadro.locator(s.BOTAO_ENTRAR).click()
-    if _esperar_entrada(pagina, pedir_codigo):
+    try:
+        autenticar(pagina, usuario, senha, pedir_codigo)
+        return
+    except (CadastroLoja, CredencialInvalida):
+        raise
+    except ErroRobo:
+        pass
+    if _esperar_simulador(pagina, espera_ms=1_000):
         return
     try:
         pagina.goto(s.URL_INICIO)
@@ -52,11 +80,11 @@ def _abrir_portal(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCod
         raise _recusa_login(pagina)
 
 
-def _esperar_entrada(pagina: Page, pedir_codigo: PedirCodigo | None) -> bool:
+def _esperar_entrada(pagina: Page, pedir_codigo: PedirCodigo | None, espera_ms: int = ESPERA_LOGIN_MS) -> bool:
     """True quando o portal abriu. Se o Keycloak pedir o código de uso único, pede ao vendedor."""
     simulador = pagina.get_by_role("button", name=s.BOTAO_SIMULADOR)
     codigo = pagina.frame_locator(s.FRAME_LOGIN).locator(s.CODIGO_USO_UNICO)
-    limite = time.monotonic() + ESPERA_LOGIN_MS / 1000
+    limite = time.monotonic() + espera_ms / 1000
     while time.monotonic() < limite:
         if simulador.is_visible():
             return True
@@ -260,8 +288,4 @@ def _recusa_login(pagina: Page) -> Exception:
 
 
 def _texto_do_login(pagina: Page) -> str:
-    try:
-        texto = pagina.frame_locator(s.FRAME_LOGIN).locator("body").inner_text(timeout=2_000)
-    except ErroPlaywright:
-        texto = ""
-    return " ".join(texto.split())[:300]
+    return formulario.texto_do_login(pagina)
