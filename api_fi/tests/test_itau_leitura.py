@@ -105,6 +105,18 @@ def test_recusa_quando_o_banco_nega():
     assert resultado.status == "reprovado"
 
 
+def test_sem_ofertas_para_o_veiculo_e_recusa():
+    texto = (
+        "Identificação do cliente Desculpe, não temos ofertas disponíveis para este veículo. "
+        "Altere os dados do veículo e verifique se há ofertas disponíveis."
+    )
+    resultado = ler_recusa(texto)
+
+    assert resultado is not None
+    assert resultado.status == "reprovado"
+    assert "não temos ofertas disponíveis para este veículo" in resultado.mensagem.casefold()
+
+
 def test_recusa_do_cliente_na_tela_do_cpf():
     texto = "Identificação do cliente CPF 000.000.000-00 Não temos condições aprováveis para este cliente. Continuar"
     assert recusa_do_cliente(texto) == "Não temos condições aprováveis para este cliente."

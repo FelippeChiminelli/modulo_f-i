@@ -25,6 +25,7 @@ from app.robos.santander.veiculo import confirmar_veiculo
 from app.robos.teclado import limpar_campo, moeda_confere, pressionar_tecla
 
 ESPERA_VEICULO_MS = 25_000
+ESPERA_ANALISE_MS = 120_000
 
 
 def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
@@ -65,6 +66,7 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         raise PortalIndisponivel("O Santander não liberou o avanço dos dados do veículo") from erro
     botao.click()
     _confirmar_licenciamento(pagina)
+    esperar_analise_do_cliente(pagina)
     pagina.wait_for_url(s.URL_OFERTAS, timeout=40_000)
     return veiculo
 
@@ -261,6 +263,19 @@ def _confirmar_licenciamento(pagina: Page) -> None:
     except TempoEsgotado:
         return
     pagina.locator("mat-dialog-container").get_by_role("button", name=s.BOTAO_CONTINUAR).click()
+
+
+def esperar_analise_do_cliente(pagina: Page, espera_ms: int = ESPERA_ANALISE_MS) -> None:
+    """Depois do Concordar o Santander analisa o cliente em etapas. A tela de ofertas só abre no fim."""
+    aviso = pagina.get_by_text("Por favor, aguarde")
+    try:
+        aviso.first.wait_for(state="visible", timeout=8_000)
+    except TempoEsgotado:
+        return
+    try:
+        aviso.first.wait_for(state="hidden", timeout=espera_ms)
+    except TempoEsgotado as erro:
+        raise PortalIndisponivel("O Santander ainda estava analisando os dados do cliente.") from erro
 
 
 def _esperar_carga(pagina: Page) -> None:

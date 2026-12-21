@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import sync_playwright
 
-from app.robos.bv.cliente import aguardar_pre_analise
+from app.robos.bv.cliente import ESPERA_PRE_ANALISE_S, aguardar_pre_analise
 from app.robos.bv.leitura import recusa_na_tela
 from app.robos.modelos import ErroRobo, PortalIndisponivel
 
@@ -28,6 +28,10 @@ def test_le_a_recusa_escrita_na_ficha():
 
 def test_ficha_sem_recusa_nao_inventa_motivo():
     assert recusa_na_tela(FICHA_NORMAL) is None
+
+
+def test_pre_analise_espera_pelo_menos_um_minuto():
+    assert ESPERA_PRE_ANALISE_S >= 60
 
 
 def _digitar(campo, texto):

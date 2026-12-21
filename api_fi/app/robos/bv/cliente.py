@@ -13,7 +13,7 @@ from app.robos.bv.leitura import recusa_na_tela
 from app.robos.bv.nascimento import data_em_branco, placa_liberada, preencher_se_visivel
 from app.robos.modelos import ErroRobo, PortalIndisponivel
 
-ESPERA_PRE_ANALISE_S = 30
+ESPERA_PRE_ANALISE_S = 60
 
 
 def aguardar_pre_analise(
