@@ -20,6 +20,7 @@ from app.robos.santander import seletores as s
 from app.robos.santander.formulario import fechar_localizacao, preencher_ate_ofertas, preencher_entrada
 from app.robos.santander.leitura import ler_ofertas, nota_da_entrada
 from app.robos.santander.loja import escolher_loja
+from app.robos.santander.modal import abrir_financiamento, modal_tipo_visivel
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
 from app.robos.valores import ler_reais
@@ -48,7 +49,7 @@ def simular(
         try:
             _entrar(pagina, usuario, senha)
             aviso_senha = _escolher_loja(pagina, pedido.empresa or "")
-            _abrir_financiamento(pagina)
+            abrir_financiamento(pagina)
             veiculo = preencher_ate_ofertas(pagina, pedido)
             return _com_aviso(_ler_tela_de_ofertas(pagina, pedido, veiculo), aviso_senha)
         except ErroRobo as erro:
@@ -160,16 +161,8 @@ def _texto_dos_quadros(pagina: Page) -> str:
     return " ".join(partes)
 
 
-def _modal_tipo_visivel(pagina: Page) -> bool:
-    modal = pagina.locator(s.MODAL_TIPO)
-    try:
-        return modal.count() > 0 and modal.first.is_visible()
-    except ErroPlaywright:
-        return False
-
-
 def _saiu_da_loja(pagina: Page) -> bool:
-    return "select-store" not in pagina.url or _modal_tipo_visivel(pagina)
+    return "select-store" not in pagina.url or modal_tipo_visivel(pagina)
 
 
 def _escolher_loja(pagina: Page, empresa: str) -> str | None:
@@ -206,20 +199,6 @@ def _escolher_loja(pagina: Page, empresa: str) -> str | None:
     pagina.get_by_role("button", name=s.BOTAO_CONTINUAR).click()
     pagina.wait_for_url(s.URL_INICIO, timeout=ESPERA_LOGIN_MS)
     return aviso
-
-
-def _abrir_financiamento(pagina: Page) -> None:
-    if "proposal" in pagina.url:
-        return
-    modal = pagina.locator(s.MODAL_TIPO).first
-    modal.wait_for(state="visible", timeout=ESPERA_LOGIN_MS)
-    for card in modal.locator("app-showcase-card").all():
-        titulo = card.locator("mat-card-title").inner_text(timeout=2_000)
-        if titulo.strip().casefold() == s.TIPO_FINANCIAMENTO.casefold() and card.is_visible():
-            card.click(timeout=8_000)
-            break
-    modal.locator("button.action-button").click(timeout=8_000)
-    pagina.wait_for_url(s.URL_FINANCIAMENTO, timeout=ESPERA_LOGIN_MS)
 
 
 def _ler_tela_de_ofertas(pagina: Page, pedido: PedidoSimulacao, veiculo: str | None) -> ResultadoSimulacao:

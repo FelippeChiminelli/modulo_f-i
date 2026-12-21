@@ -2,6 +2,7 @@
 
 import time
 
+from playwright.sync_api import Error as ErroPlaywright
 from playwright.sync_api import Page
 
 from app.robos import orientacao as o
@@ -22,7 +23,7 @@ ESPERA_VENCIMENTO_S = 5
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     """Texto da etapa 3 com custos, vencimento e retorno; ou o aviso do banco, se ele parar antes."""
     _validar(pedido)
-    pagina.locator(s.BOTAO_NOVA).first.click()
+    abrir_nova_proposta(pagina)
     campo_cpf = pagina.locator(s.CPF)
     campo_cpf.wait_for(state="visible")
     digitar_texto(campo_cpf, pedido.cpf, "CPF")
@@ -39,6 +40,21 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     _marcar_consentimentos(pagina)
     aviso = _avancar(pagina, lambda: "/simulation" in pagina.url, ESPERA_SIMULACAO_S)
     return aviso or _ler_etapa_3(pagina)
+
+
+def abrir_nova_proposta(pagina: Page, espera_s: float = 30) -> None:
+    """O painel abre com Nova proposta cinza. Espera habilitar e só então clica."""
+    botao = pagina.locator(s.BOTAO_NOVA).first
+    limite = time.monotonic() + espera_s
+    while time.monotonic() < limite:
+        try:
+            if botao.is_visible() and botao.is_enabled():
+                botao.click()
+                return
+        except ErroPlaywright:
+            pass
+        pagina.wait_for_timeout(250)
+    raise PortalIndisponivel("O Bradesco não liberou o botão Nova proposta.")
 
 
 def _validar(pedido: PedidoSimulacao) -> None:

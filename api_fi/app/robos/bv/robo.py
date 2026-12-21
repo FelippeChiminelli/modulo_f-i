@@ -86,8 +86,11 @@ def simular(
 def _entrar(pagina: Page, usuario: str, senha: str) -> None:
     try:
         pagina.goto(s.URL_LOGIN)
-    except ErroPlaywright as erro:
-        raise PortalIndisponivel(f"Portal BV não abriu: {erro.message.splitlines()[0]}") from erro
+    except ErroPlaywright:
+        try:
+            pagina.goto(s.URL_LOGIN)
+        except ErroPlaywright as erro:
+            raise PortalIndisponivel(f"Portal BV não abriu: {erro.message.splitlines()[0]}") from erro
 
     if ja_logado(pagina, pagina.get_by_role("textbox", name="Usuário"), _AREA_LOGADA):
         _esperar_painel(pagina)
@@ -122,7 +125,10 @@ def _aceitar_cookies(pagina: Page) -> None:
 
 
 def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> ResultadoSimulacao | None:
-    pagina.goto(s.URL_SIMULACAO)
+    try:
+        pagina.goto(s.URL_SIMULACAO)
+    except ErroPlaywright:
+        pagina.goto(s.URL_SIMULACAO)
     campo = pagina.locator(s.CPF)
     with pagina.expect_response(lambda r: s.API_PRE_SIMULACAO in r.url):
         _digitar_e_sair(campo, re.sub(r"\D", "", pedido.cpf))

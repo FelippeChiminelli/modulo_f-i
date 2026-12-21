@@ -30,8 +30,8 @@ def test_ficha_sem_recusa_nao_inventa_motivo():
     assert recusa_na_tela(FICHA_NORMAL) is None
 
 
-def test_pre_analise_espera_pelo_menos_um_minuto():
-    assert ESPERA_PRE_ANALISE_S >= 60
+def test_pre_analise_espera_pelo_menos_um_minuto_e_meio():
+    assert ESPERA_PRE_ANALISE_S >= 90
 
 
 def _digitar(campo, texto):
@@ -90,6 +90,24 @@ def test_placa_bloqueada_sem_motivo_continua_instabilidade(pagina):
 
     with pytest.raises(PortalIndisponivel, match="não liberou o veículo"):
         aguardar_pre_analise(pagina, "1990-01-31", _digitar, espera_s=1)
+
+
+def test_reconsulta_o_cpf_quando_a_placa_continua_bloqueada(pagina):
+    pagina.set_content(
+        """
+        <input formcontrolname="documentNumber" value="39053344705">
+        <input formcontrolname="licensePlate" disabled>
+        <script>
+          const cpf = document.querySelector("[formcontrolname=documentNumber]");
+          cpf.addEventListener("blur", () => {
+            document.querySelector("[formcontrolname=licensePlate]").disabled = false;
+          });
+        </script>
+        """
+    )
+
+    assert aguardar_pre_analise(pagina, "1990-01-31", _digitar, espera_s=3) is None
+    assert pagina.locator("[formcontrolname=licensePlate]").is_enabled()
 
 
 def test_nascimento_em_branco_continua_erro_de_dado(pagina):

@@ -98,6 +98,11 @@ def _digitar_livre(campo, texto: str, nome: str) -> None:
         if campo.input_value().strip().casefold() == esperado.casefold():
             campo.press("Tab")
             return
+    limpar_campo(campo, forcar_clique=True)
+    campo.fill(esperado)
+    if campo.input_value().strip().casefold() == esperado.casefold():
+        campo.press("Tab")
+        return
     raise PortalIndisponivel(f"{nome} ficou com {len(campo.input_value())} caracteres, esperado {len(esperado)}")
 
 

@@ -62,3 +62,31 @@ def test_abre_a_proposta_e_le_as_despesas_sem_contratar(pagina):
     assert "Retorno PAN R3" in texto
     assert "Tabela LOJAS PREMIUM|PADRAO LEVES" in texto
     assert pagina.evaluate("window.__contratou || false") is False
+
+
+def test_espera_o_esqueleto_e_abre_os_detalhes(pagina):
+    pagina.set_content(
+        """
+        <button type="button" id="abrir">Visualizar proposta</button>
+        <div id="esqueleto">carregando</div>
+        <section id="proposta" hidden>
+          <a href="#" id="despesas">Despesas e tarifas</a>
+          <div id="custos" hidden><p>Juros a.m. 2,15%</p></div>
+        </section>
+        <script>
+          document.querySelector("#abrir").addEventListener("click", () => {
+            if (document.querySelector("#esqueleto")) return;
+            document.querySelector("#proposta").hidden = false;
+          });
+          setTimeout(() => document.querySelector("#esqueleto")?.remove(), 600);
+          document.querySelector("#despesas").addEventListener("click", (e) => {
+            e.preventDefault();
+            document.querySelector("#custos").hidden = false;
+          });
+        </script>
+        """
+    )
+
+    texto = ler_detalhes_da_proposta(pagina)
+
+    assert "Juros a.m. 2,15%" in texto

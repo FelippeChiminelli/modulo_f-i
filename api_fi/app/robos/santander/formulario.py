@@ -39,9 +39,8 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
         esperada = f"{digitos[:2]}/{digitos[2:4]}/{digitos[4:]}"
         if pagina.locator(s.NASCIMENTO).input_value() != esperada:
             raise ErroRobo(f"O Santander não aceitou a data de nascimento do cliente. Confira a data. {o.NO_LEAD}")
-    pagina.get_by_text(s.BUSCA_PLACA, exact=True).click(force=True)
+    abrir_busca_placa(pagina)
     placa = pagina.locator(s.PLACA)
-    placa.wait_for()
     placa.click(force=True)
     placa.press_sequentially(pedido.placa, delay=40)
     pagina.keyboard.press("Tab")
@@ -69,6 +68,20 @@ def preencher_ate_ofertas(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     esperar_analise_do_cliente(pagina)
     pagina.wait_for_url(s.URL_OFERTAS, timeout=40_000)
     return veiculo
+
+
+def abrir_busca_placa(pagina: Page) -> None:
+    """O rádio às vezes não marca. Sem o campo da placa, clica de novo."""
+    busca = pagina.get_by_text(s.BUSCA_PLACA, exact=True)
+    placa = pagina.locator(s.PLACA)
+    for _ in range(2):
+        busca.click(force=True)
+        try:
+            placa.wait_for(timeout=8_000)
+            return
+        except TempoEsgotado:
+            continue
+    placa.wait_for()
 
 
 def _nascimento_ja_conhecido(pagina: Page, digitos: str) -> bool:

@@ -84,14 +84,14 @@ def simular(
 def _entrar(pagina: Page, usuario: str, senha: str, pelo_tunel: bool) -> None:
     try:
         pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
-    except ErroPlaywright as erro:
-        raise PortalIndisponivel(f"Portal do Pan não abriu: {erro.message.splitlines()[0]}") from erro
+    except ErroPlaywright:
+        try:
+            pagina.goto(s.URL_LOGIN, wait_until="domcontentloaded")
+        except ErroPlaywright as erro:
+            raise PortalIndisponivel(f"Portal do Pan não abriu: {erro.message.splitlines()[0]}") from erro
     if _acesso_negado(pagina):
         raise _recusa_de_rede(pelo_tunel)
-    try:
-        pagina.locator(s.COOKIES).click(timeout=8_000)
-    except ErroPlaywright:
-        pass
+    _recusar_cookies(pagina)
     login = pagina.locator(s.USUARIO)
     try:
         login.wait_for(state="visible", timeout=20_000)
@@ -155,16 +155,40 @@ def _texto_curto(pagina: Page) -> str:
     return f"{pagina.url} {texto[:240]}".strip()
 
 
-def _esperar_tela_inicial(pagina: Page) -> None:
+def _recusar_cookies(pagina: Page, espera_ms: int = 8_000) -> None:
+    cookies = pagina.locator(s.COOKIES)
+    try:
+        if espera_ms <= 1_000:
+            if cookies.count() == 0 or not cookies.first.is_visible():
+                return
+        cookies.click(timeout=espera_ms)
+    except ErroPlaywright:
+        pass
+
+
+def _esperar_tela_inicial(pagina: Page, espera_s: float = ESPERA_TELA_S) -> None:
     """O modal do agente cobre a frase do CPF. Qualquer um dos dois libera o robô."""
+    if _tela_do_cpf_pronta(pagina, espera_s):
+        return
+    try:
+        pagina.reload(wait_until="domcontentloaded")
+    except ErroPlaywright:
+        pass
+    if _tela_do_cpf_pronta(pagina, espera_s):
+        return
+    raise PortalIndisponivel(f"O Pan não abriu a tela para informar o CPF. {_texto_curto(pagina)}")
+
+
+def _tela_do_cpf_pronta(pagina: Page, espera_s: float) -> bool:
     cpf = pagina.locator(s.CPF)
     modal = pagina.locator(s.TITULO_AGENTE)
-    limite = time.monotonic() + ESPERA_TELA_S
+    limite = time.monotonic() + espera_s
     while time.monotonic() < limite:
+        _recusar_cookies(pagina, espera_ms=800)
         if _visivel(modal) or _visivel(cpf):
-            return
+            return True
         pagina.wait_for_timeout(400)
-    raise PortalIndisponivel(f"O Pan não abriu a tela para informar o CPF. {_texto_curto(pagina)}")
+    return False
 
 
 def _visivel(campo) -> bool:
