@@ -8,6 +8,8 @@ Aqui cada tecla espera o campo mudar antes da próxima, e o texto final é confe
 import re
 from decimal import Decimal
 
+from playwright.sync_api import Error as ErroPlaywright
+
 from app.robos.modelos import PortalIndisponivel
 from app.robos.valores import digitos_centavos, formatar_reais, ler_reais, zeros_faltantes
 
@@ -18,13 +20,23 @@ ESPERA_TECLA_MS = 40
 def pressionar_tecla(campo, tecla: str) -> None:
     """Uma tecla, esperando o campo reagir. Se nada mudou, repete uma vez."""
     antes = campo.input_value()
-    campo.press(tecla)
+    _enviar_tecla(campo, tecla)
     for _ in range(ESPERAS_POR_TECLA):
         if campo.input_value() != antes:
             return
         campo.page.wait_for_timeout(ESPERA_TECLA_MS)
     if campo.input_value() == antes:
+        _enviar_tecla(campo, tecla)
+
+
+def _enviar_tecla(campo, tecla: str) -> None:
+    """O press só aceita tecla do teclado; acento e cedilha entram como texto."""
+    try:
         campo.press(tecla)
+    except ErroPlaywright as erro:
+        if "Unknown key" not in erro.message:
+            raise
+        campo.press_sequentially(tecla)
 
 
 def limpar_campo(campo, forcar_clique: bool = False) -> None:

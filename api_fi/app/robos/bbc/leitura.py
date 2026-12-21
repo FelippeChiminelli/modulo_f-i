@@ -9,7 +9,8 @@ from app.robos.modelos import ErroRobo, OpcaoParcela, PortalIndisponivel, Result
 from app.robos.valores import formatar_reais
 
 _RECUSA = re.compile(
-    r"recusad|reprovad|negad|n[ãa]o aprovad|n[ãa]o (?:é|e) poss[íi]vel|restri|n[ãa]o existem ofertas",
+    r"recusad|reprovad|negad|n[ãa]o aprovad|n[ãa]o (?:é|e) poss[íi]vel|restri|n[ãa]o existem ofertas|"
+    r"n[ãa]o h[áa] condi[cç][oõ]es comerciais",
     re.IGNORECASE,
 )
 # Seguro e assistência entram como seguro; o resto das "customizations" são tarifas.

@@ -107,6 +107,13 @@ def test_sem_oferta_para_o_cliente_e_recusa():
     assert "não existem ofertas" in resultado.mensagem
 
 
+def test_sem_condicoes_comerciais_e_recusa():
+    resultado = ler_simulacao({"aviso": "Não há condições comerciais para essa proposta"})
+
+    assert resultado.status == "reprovado"
+    assert "condições comerciais" in resultado.mensagem
+
+
 def test_outro_aviso_no_cliente_e_erro_com_a_mensagem_do_banco():
     with pytest.raises(ErroRobo) as erro:
         ler_simulacao({"aviso": "CPF inválido."})

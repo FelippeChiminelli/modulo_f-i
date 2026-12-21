@@ -30,6 +30,9 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> str:
     if recusa:
         return recusa
     modelo = _informar_veiculo(pagina, pedido)
+    recusa = _recusa_na_tela(pagina)
+    if recusa:
+        return recusa
     return _condicoes(pagina, pedido, modelo)
 
 
@@ -41,11 +44,11 @@ def _informar_cpf(pagina: Page, cpf: str) -> str | None:
     try:
         _continuar(pagina, "**/pre-qualificacao", "A Creditas não abriu os dados do veículo.")
     except ErroRobo:
-        recusa = pagina.get_by_text(s.RECUSA_CPF)
-        if recusa.count() and recusa.first.is_visible():
-            return recusa.first.inner_text().strip()
+        recusa = _recusa_na_tela(pagina)
+        if recusa:
+            return recusa
         raise
-    return None
+    return _recusa_na_tela(pagina)
 
 
 def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:
@@ -57,15 +60,46 @@ def _informar_veiculo(pagina: Page, pedido: PedidoSimulacao) -> str:
     _fechar_pesquisa(pagina)
     _digitar_reais(pagina.locator(s.PRECO), pedido.valor_veiculo, "Valor de venda", apagar=False)
     pagina.locator(s.MOTORISTA_NAO).check(force=True)
-    _continuar(pagina, "**/simulacao", "A Creditas não abriu as condições da simulação.")
+    try:
+        _continuar(pagina, "**/simulacao", "A Creditas não abriu as condições da simulação.")
+    except ErroRobo:
+        if _recusa_na_tela(pagina):
+            return modelo
+        raise
     return modelo
 
 
+def _recusa_na_tela(pagina: Page) -> str | None:
+    """A recusa do CPF pode aparecer na primeira etapa ou já na tela da simulação."""
+    try:
+        recusa = pagina.get_by_text(s.RECUSA_CPF)
+        if recusa.count() and recusa.first.is_visible():
+            return " ".join(recusa.first.inner_text().split())
+    except ErroPlaywright:
+        return None
+    return None
+
+
 def _condicoes(pagina: Page, pedido: PedidoSimulacao, modelo: str) -> str:
+    recusa = _recusa_na_tela(pagina)
+    if recusa:
+        return recusa
     entrada = pagina.locator(s.ENTRADA)
-    entrada.wait_for(state="visible", timeout=25_000)
+    try:
+        entrada.wait_for(state="visible", timeout=25_000)
+    except ErroPlaywright:
+        recusa = _recusa_na_tela(pagina)
+        if recusa:
+            return recusa
+        raise
     _fechar_pesquisa(pagina)
-    antes = _esperar_rotulo(pagina)
+    try:
+        antes = _esperar_rotulo(pagina)
+    except ErroPlaywright:
+        recusa = _recusa_na_tela(pagina)
+        if recusa:
+            return recusa
+        raise
     if pedido.entrada is not None and _valor_reais(entrada.input_value()) != pedido.entrada.quantize(Decimal("1")):
         _digitar_reais(entrada, pedido.entrada, "Entrada", apagar=True)
         minimo = _esperar_recalculo(pagina, antes, pedido.entrada)

@@ -19,8 +19,20 @@ from app.robos.valores import celular_nacional
 ESPERA_ETAPA_S = 40
 _SEM_OFERTA = re.compile(r"n[ãa]o existem ofertas", re.IGNORECASE)
 _FRASE_SEM_OFERTA = "Neste momento, não existem ofertas para este cliente."
+_SEM_CONDICOES = re.compile(r"n[ãa]o h[áa] condi[cç][oõ]es comerciais", re.IGNORECASE)
+_FRASE_SEM_CONDICOES = "Não há condições comerciais para essa proposta"
 # O Avançar dos bens cria o rascunho e calcula as parcelas antes de abrir a tela.
 ESPERA_SIMULACAO_MS = 90_000
+
+
+def recusa_na_simulacao(pagina: Page) -> str | None:
+    """O toast de rascunho não é recusa; a frase na tela de condições é."""
+    try:
+        if pagina.get_by_text(_SEM_CONDICOES).first.is_visible():
+            return _FRASE_SEM_CONDICOES
+    except ErroPlaywright:
+        return None
+    return None
 
 
 def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]:
@@ -34,8 +46,11 @@ def preencher_e_simular(pagina: Page, pedido: PedidoSimulacao) -> dict[str, Any]
     escolher_veiculo(pagina, pedido)
     _voltar_aos_bens(pagina, pedido)
     _escolher_uf(pagina, pedido.uf_licenciamento or "")
-    dados = _simular(pagina, lambda: pagina.get_by_role("button", name=s.BOTAO_AVANCAR).click())
-    return _ajustar_entrada(pagina, dados, pedido.entrada)
+    dados = _apos_simular(pagina, _simular(pagina, lambda: pagina.get_by_role("button", name=s.BOTAO_AVANCAR).click()))
+    if "aviso" in dados or not dados.get("installments"):
+        return dados
+    dados = _ajustar_entrada(pagina, dados, pedido.entrada)
+    return _apos_simular(pagina, dados)
 
 
 def _validar(pedido: PedidoSimulacao) -> None:
@@ -102,6 +117,18 @@ def _escolher_uf(pagina: Page, uf: str) -> None:
         return
     campo.click()
     pagina.get_by_role("option", name=uf.upper(), exact=True).click()
+
+
+def _apos_simular(pagina: Page, dados: dict[str, Any]) -> dict[str, Any]:
+    """Sem parcelas, espera a frase de recusa aparecer antes de tratar como falha do portal."""
+    recusa = recusa_na_simulacao(pagina)
+    if recusa:
+        return {"aviso": recusa}
+    if dados.get("installments"):
+        return dados
+    pagina.wait_for_timeout(1_000)
+    recusa = recusa_na_simulacao(pagina)
+    return {"aviso": recusa} if recusa else dados
 
 
 def _ajustar_entrada(pagina: Page, dados: dict[str, Any], entrada: Decimal | None) -> dict[str, Any]:
