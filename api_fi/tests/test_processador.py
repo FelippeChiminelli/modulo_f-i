@@ -191,6 +191,47 @@ def test_falha_de_rede_pelo_tunel_ainda_repete_uma_vez(monkeypatch, chamadas):
     assert chamadas["fila"] == ["sim-1"] and chamadas["finalizar"] == []
 
 
+def _timeout_de_rede(*args):
+    raise PortalIndisponivel(
+        "Portal do Pan não abriu: Page.goto: net::ERR_TIMED_OUT at https://veiculos.bancopan.com.br/login"
+    )
+
+
+def test_timeout_pelo_tunel_culpa_a_internet_da_loja(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _timeout_de_rede)
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert chamadas["finalizar"][0][2:] == (processador.FALHA_INTERNET_LOJA, "portal")
+
+
+def test_timeout_pelo_servidor_continua_instabilidade(monkeypatch, chamadas):
+    monkeypatch.setattr(tunel, "porta_aberta", lambda host, porta: False)
+    _com_robo(monkeypatch, _timeout_de_rede)
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert "ERR_TIMED_OUT" in chamadas["finalizar"][0][2]
+
+
+def test_goto_timeout_pelo_tunel_culpa_a_internet_da_loja(monkeypatch, chamadas):
+    _com_robo(monkeypatch, _robo_portal_fora())
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert chamadas["finalizar"][0][2:] == (processador.FALHA_INTERNET_LOJA, "portal")
+
+
+def test_goto_timeout_pelo_servidor_continua_instabilidade(monkeypatch, chamadas):
+    monkeypatch.setattr(tunel, "porta_aberta", lambda host, porta: False)
+    _com_robo(monkeypatch, _robo_portal_fora())
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert "Timeout 30000ms exceeded" in chamadas["finalizar"][0][2]
+
+
+def test_timeout_de_campo_pelo_tunel_continua_instabilidade(monkeypatch, chamadas):
+    def robo(*args):
+        raise PortalIndisponivel("O BV não mostrou o campo: Locator.wait_for: Timeout 30000ms exceeded.")
+
+    _com_robo(monkeypatch, robo)
+    processador.processar({**SIMULACAO, "tentativas": 2}, _config())
+    assert "Locator.wait_for: Timeout 30000ms exceeded" in chamadas["finalizar"][0][2]
+
+
 def test_fora_do_horario_nao_invalida_a_credencial(monkeypatch, chamadas):
     def robo(*args):
         raise ForaDoHorario("Fora do horário comercial")

@@ -35,15 +35,18 @@ FALHA_INTERNET_LOJA = (
     "pela rede da loja). Confira a internet da loja e simule de novo."
 )
 # Pelo túnel, só a rede da loja produz estes erros: o SOCKS do Aucta Agente não conectou, o DNS
-# não resolveu ou o certificado não é o do banco (antivírus, firewall ou DNS desviando o acesso).
+# não resolveu, o site não respondeu a tempo ou o certificado não é o do banco (antivírus,
+# firewall ou DNS desviando o acesso).
 _FALHA_DE_REDE = re.compile(
     r"net::ERR_(?:SOCKS_\w+|PROXY_\w+|TUNNEL_\w+|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED"
-    r"|ADDRESS_UNREACHABLE|CERT_COMMON_NAME_INVALID|CERT_AUTHORITY_INVALID)\b"
+    r"|ADDRESS_UNREACHABLE|CERT_COMMON_NAME_INVALID|CERT_AUTHORITY_INVALID|TIMED_OUT)\b"
 )
+# O Playwright às vezes estoura o tempo do goto sem gravar o net::ERR_TIMED_OUT da tela.
+_GOTO_SEM_RESPOSTA = re.compile(r"Page\.goto: Timeout \d+ms exceeded")
 
 
 def falha_na_internet_da_loja(tecnica: str, pelo_tunel: bool) -> bool:
-    return pelo_tunel and bool(_FALHA_DE_REDE.search(tecnica))
+    return pelo_tunel and bool(_FALHA_DE_REDE.search(tecnica) or _GOTO_SEM_RESPOSTA.search(tecnica))
 
 
 def mensagem_do_erro(tecnica: str, aviso_banco: str | None) -> str:
