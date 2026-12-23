@@ -60,8 +60,23 @@ def _origem(pagina: Page, codigos: dict[str, str]) -> None:
 
 
 def _chips(pagina: Page) -> None:
+    _abrir_operacao(pagina)
     for texto in (s.TIPO_PESSOA, s.OPERACAO, s.CATEGORIA):
         pagina.locator(".el-chips-item-content", has_text=texto).click()
+
+
+def _abrir_operacao(pagina: Page) -> None:
+    """Os chips ficam no bloco Operação, que às vezes abre fechado depois da origem."""
+    chip = pagina.locator(".el-chips-item-content", has_text=s.TIPO_PESSOA)
+    try:
+        if chip.count() and chip.first.is_visible():
+            return
+    except ErroPlaywright:
+        pass
+    cabeca = pagina.get_by_text("Operação", exact=True)
+    if cabeca.count():
+        cabeca.first.click()
+        chip.first.wait_for(state="visible")
 
 
 def _veiculo(pagina: Page, pedido: PedidoSimulacao) -> None:

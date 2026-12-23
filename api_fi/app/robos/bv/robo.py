@@ -30,6 +30,7 @@ from app.robos.modelos import (
 )
 from app.robos.navegador import abrir_pagina
 from app.robos.tela import aviso_visivel, ja_logado, salvar_captura
+from app.robos.teclado import digitar_texto
 from app.robos.valores import digitos_centavos, formatar_reais
 
 ESPERA_PADRAO_MS = 30_000
@@ -218,9 +219,7 @@ def _texto_a_partir_de(pagina: Page, marcador: str) -> str:
 
 
 def _digitar_e_sair(campo: Locator, texto: str) -> None:
-    campo.click()
-    campo.press_sequentially(texto, delay=ATRASO_DIGITACAO_MS)
-    campo.press("Tab")
+    digitar_texto(campo, texto, "Campo")
 
 
 def _digitar_valor(campo: Locator, valor) -> None:

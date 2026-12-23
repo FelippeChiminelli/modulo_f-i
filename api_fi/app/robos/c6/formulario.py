@@ -155,6 +155,8 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
     while time.monotonic() < limite:
         if parcela.is_visible():
             return None
+        if _confirmar_uf(pagina):
+            continue
         if recusa.count() and recusa.first.is_visible():
             return _texto(pagina)
         if indisponivel.count() and indisponivel.first.is_visible():
@@ -164,6 +166,18 @@ def _simular(pagina: Page, pedido: PedidoSimulacao) -> str | None:
             raise ErroRobo(o.dados_recusados("O C6", erros))
         pagina.wait_for_timeout(500)
     raise PortalIndisponivel("O C6 não mostrou as parcelas depois de SIMULAR.")
+
+
+def _confirmar_uf(pagina: Page) -> bool:
+    """O C6 pede para confirmar a UF depois de SIMULAR. Confirmar aqui só segue a simulação."""
+    titulo = pagina.get_by_text("Confirmar UF de Licenciamento")
+    try:
+        if titulo.count() == 0 or not titulo.first.is_visible():
+            return False
+    except ErroPlaywright:
+        return False
+    pagina.get_by_role("button", name="Confirmar").click()
+    return True
 
 
 def _ler_etapa_2(pagina: Page) -> str:

@@ -68,14 +68,43 @@ def simular(
 
 def abrir_nova_proposta(pagina: Page, espera_ms: int = ESPERA_MS) -> None:
     """O painel às vezes abre pelo endereço, sem o botão. Espera, recarrega uma vez e só então clica."""
+    if _clicar_nova_proposta(pagina, espera_ms):
+        return
+    try:
+        pagina.reload(wait_until="domcontentloaded", timeout=espera_ms)
+    except ErroPlaywright:
+        pass
+    if _clicar_nova_proposta(pagina, espera_ms):
+        return
+    if _abrir_pre_analise(pagina, espera_ms):
+        return
+    raise PortalIndisponivel("O C6 não mostrou o botão de nova proposta.")
+
+
+def _clicar_nova_proposta(pagina: Page, espera_ms: int) -> bool:
     if not _esperar_botao_nova(pagina, espera_ms):
-        try:
-            pagina.reload(wait_until="domcontentloaded", timeout=espera_ms)
-        except ErroPlaywright:
-            pass
-        if not _esperar_botao_nova(pagina, espera_ms):
-            raise PortalIndisponivel("O C6 não mostrou o botão de nova proposta.")
-    pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+        return False
+    try:
+        pagina.get_by_role("button", name=s.BOTAO_NOVA).click()
+        return True
+    except ErroPlaywright:
+        return False
+
+
+def _abrir_pre_analise(pagina: Page, espera_ms: int) -> bool:
+    """Quando o painel não mostra o botão, a etapa 1 ainda abre pelo endereço."""
+    try:
+        pagina.goto(_url_pre_analise(pagina), wait_until="domcontentloaded", timeout=espera_ms)
+        pagina.locator(s.CPF).wait_for(state="visible", timeout=espera_ms)
+        return True
+    except ErroPlaywright:
+        return False
+
+
+def _url_pre_analise(pagina: Page) -> str:
+    if "/originacaolojista/" in pagina.url:
+        return pagina.url.split("/originacaolojista/")[0] + "/originacaolojista/pre-analysis"
+    return "https://c6auto.com.br/originacaolojista/pre-analysis"
 
 
 def _esperar_botao_nova(pagina: Page, espera_ms: int) -> bool:

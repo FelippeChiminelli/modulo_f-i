@@ -138,3 +138,44 @@ def test_recarrega_quando_os_detalhes_ficam_no_esqueleto(pagina, monkeypatch):
     assert visitas["proposta"] >= 2
     assert "Juros a.m. 2,15%" in texto
     assert "Detalhes da proposta" in pagina.locator("body").inner_text()
+
+
+def test_fecha_o_modal_premiada_antes_de_abrir_a_proposta(pagina):
+    pagina.set_default_timeout(3_000)
+    pagina.set_content(
+        """
+        <button type="button" id="continuar-card">Continuar</button>
+        <button type="button" id="abrir">Visualizar proposta</button>
+        <app-modal-pre-analysis id="promo" style="position:fixed;inset:0;z-index:10;background:#0008">
+          <button type="button" class="pan-mahoe-modal__close">Fechar</button>
+          <p>SUPER Premiada</p>
+          <p>Entrada acima de 20% vale 290 pontos</p>
+          <button type="button" class="pan-mahoe-button--continue">Continuar</button>
+        </app-modal-pre-analysis>
+        <section id="proposta" hidden>
+          <a href="#" id="despesas">Despesas e tarifas</a>
+          <div id="custos" hidden><p>Juros a.m. 2,15%</p></div>
+        </section>
+        <script>
+          document.querySelector(".pan-mahoe-modal__close").onclick = () => {
+            document.querySelector("#promo").remove();
+          };
+          document.querySelector(".pan-mahoe-button--continue").onclick = () => {
+            document.querySelector("#promo").remove();
+          };
+          document.querySelector("#abrir").onclick = () => {
+            if (document.querySelector("#promo")) return;
+            document.querySelector("#proposta").hidden = false;
+          };
+          document.querySelector("#despesas").onclick = (e) => {
+            e.preventDefault();
+            document.querySelector("#custos").hidden = false;
+          };
+        </script>
+        """
+    )
+
+    texto = ler_detalhes_da_proposta(pagina)
+
+    assert pagina.locator("#promo").count() == 0
+    assert "Juros a.m. 2,15%" in texto

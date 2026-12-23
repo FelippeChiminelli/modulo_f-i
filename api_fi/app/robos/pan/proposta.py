@@ -28,6 +28,8 @@ def _abrir_proposta(pagina: Page) -> None:
     despesas = pagina.get_by_text("Despesas e tarifas", exact=True).first
     try:
         _esperar_esqueleto(pagina)
+        _esperar_promocao(pagina)
+        _fechar_promocao(pagina)
         if botao.count():
             botao.first.click()
         try:
@@ -43,12 +45,40 @@ def _abrir_proposta(pagina: Page) -> None:
             pagina.reload(wait_until="domcontentloaded")
         else:
             _esperar_esqueleto(pagina)
+            _fechar_promocao(pagina)
             if botao.count():
                 botao.first.click()
         _esperar_esqueleto(pagina)
         despesas.wait_for(state="visible", timeout=ESPERA_PROPOSTA_MS)
     except (ErroPlaywright, TempoEsgotado) as erro:
         raise PortalIndisponivel("O Pan não abriu os detalhes da proposta") from erro
+
+
+def _esperar_promocao(pagina: Page) -> None:
+    """O modal da pré-análise pode abrir depois do cartão da oferta."""
+    try:
+        pagina.get_by_text("SUPER Premiada", exact=True).first.wait_for(
+            state="visible", timeout=4_000
+        )
+    except TempoEsgotado:
+        pass
+
+
+def _fechar_promocao(pagina: Page) -> None:
+    """O Pan cobre as ofertas com o modal SUPER Premiada e o clique em Visualizar não chega.
+    O host app-modal-pre-analysis pode ficar sem caixa; o texto do selo é o que aparece."""
+    promo = pagina.get_by_text("SUPER Premiada", exact=True)
+    try:
+        if promo.count() == 0 or not promo.first.is_visible():
+            return
+        fechar = pagina.locator(s.FECHAR_PRE_ANALISE)
+        if fechar.count():
+            fechar.first.click(force=True)
+        else:
+            pagina.locator(s.CONTINUAR_PRE_ANALISE).first.click(force=True)
+        promo.first.wait_for(state="hidden", timeout=5_000)
+    except (ErroPlaywright, TempoEsgotado):
+        pass
 
 
 def _pode_recarregar(pagina: Page) -> bool:

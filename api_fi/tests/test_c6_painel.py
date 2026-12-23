@@ -50,3 +50,53 @@ def test_painel_sem_botao_depois_do_reload_e_instabilidade(pagina):
 
     with pytest.raises(PortalIndisponivel, match="nova proposta"):
         abrir_nova_proposta(pagina, espera_ms=400)
+
+
+PRE_ANALISE = """
+<input formcontrolname="numeroDocumento">
+"""
+
+
+def test_abre_a_pre_analise_quando_o_painel_nao_mostra_o_botao(pagina):
+    def atender(rota):
+        if "/pre-analysis" in rota.request.url:
+            rota.fulfill(status=200, content_type="text/html", body=PRE_ANALISE)
+            return
+        rota.fulfill(status=200, content_type="text/html", body=PAINEL_VAZIO)
+
+    pagina.route("https://c6.local/**", atender)
+    pagina.goto("https://c6.local/originacaolojista/shopkeeper-panel")
+
+    abrir_nova_proposta(pagina, espera_ms=400)
+
+    assert pagina.locator("[formcontrolname=numeroDocumento]").is_visible()
+
+
+def test_repete_o_clique_quando_o_botao_de_nova_proposta_nao_responde(pagina):
+    visitas = {"n": 0}
+
+    def atender(rota):
+        visitas["n"] += 1
+        capa = '<div style="position:fixed;inset:0;background:#0008"></div>' if visitas["n"] == 1 else ""
+        rota.fulfill(
+            status=200,
+            content_type="text/html",
+            body=f"""
+            <button id="nova">CRIAR UMA NOVA PROPOSTA</button>
+            {capa}
+            <script>
+              document.querySelector("#nova").onclick = () => {{ window.__abriu = true; }};
+            </script>
+            """,
+        )
+
+    pagina.route("https://c6.local/**", atender)
+    pagina.goto("https://c6.local/originacaolojista/shopkeeper-panel")
+    pagina.set_default_timeout(400)
+
+    abrir_nova_proposta(pagina, espera_ms=2_000)
+
+    assert pagina.evaluate("window.__abriu") is True
+    assert visitas["n"] >= 2
+
+

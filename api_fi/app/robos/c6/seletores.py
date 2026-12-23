@@ -1,7 +1,7 @@
 """Telas do C6 Auto (originação lojista). A simulação para na etapa 2 de 3, com as parcelas.
 
 CONTINUAR segue para a proposta e CONFIRMAR, nas configurações do lojista, muda o retorno.
-Nenhum dos dois é clicado.
+Nenhum dos dois é clicado. O Confirmar do modal de UF só segue a simulação.
 """
 
 import re

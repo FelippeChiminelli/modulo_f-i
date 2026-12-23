@@ -114,9 +114,16 @@ def _dialogo_de_versoes(pagina: Page):
     dialogos = pagina.locator(s.DIALOGO)
     for indice in range(dialogos.count() - 1, -1, -1):
         dialogo = dialogos.nth(indice)
-        if dialogo.is_visible() and dialogo.locator(s.OPCAO_VERSAO).count():
+        if dialogo.is_visible() and (_opcoes_versao(dialogo).count() or s.PEDIDO_VERSAO.search(dialogo.inner_text())):
             return dialogo
     return None
+
+
+def _opcoes_versao(dialogo):
+    radios = dialogo.locator(s.OPCAO_VERSAO)
+    if radios.count():
+        return radios
+    return dialogo.locator(s.OPCAO_VERSAO_SIMPLES)
 
 
 def _escolher_versao(pagina: Page, versao: str | None) -> None:
@@ -131,7 +138,7 @@ def _escolher_versao(pagina: Page, versao: str | None) -> None:
 
 
 def _confirmar_versao(dialogo, versao: str | None) -> None:
-    opcoes = dialogo.locator(s.OPCAO_VERSAO)
+    opcoes = _opcoes_versao(dialogo)
     opcoes.first.wait_for()
     textos = [" ".join(t.split()) for t in opcoes.all_inner_texts()]
     unicos = list(dict.fromkeys(t for t in textos if t))

@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import sync_playwright
 
-from app.robos.itau.login import autenticar
+from app.robos.itau.login import autenticar, entrar
 from app.robos.modelos import CredencialInvalida, PortalIndisponivel
 
 
@@ -114,3 +114,47 @@ def test_formulario_que_nao_carrega_e_instabilidade(pagina):
 
     with pytest.raises(PortalIndisponivel, match="formulário de login"):
         autenticar(pagina, "loja@banco", "segredo", espera_login_ms=500, espera_formulario_ms=600)
+
+
+LOGIN_OK = """
+<iframe id="kc"></iframe>
+<button id="simulador" hidden>Novo Simulador PF</button>
+<script>
+  const doc = document.querySelector("#kc").contentDocument;
+  doc.open();
+  doc.write(`
+    <input id="username">
+    <input id="password" type="password">
+    <button id="kc-login" type="button">entrar</button>
+  `);
+  doc.close();
+  doc.getElementById("kc-login").onclick = () => {
+    if (doc.getElementById("username").value && doc.getElementById("password").value) {
+      document.getElementById("simulador").hidden = false;
+    }
+  };
+</script>
+"""
+
+
+def test_recarrega_o_login_quando_a_tela_vem_quebrada(pagina, monkeypatch):
+    from app.robos.itau import login as login_itau
+    from app.robos.itau import login_formulario as formulario
+
+    monkeypatch.setattr(formulario, "ESPERA_FORMULARIO_MS", 800)
+    monkeypatch.setattr(login_itau, "ESPERA_LOGIN_MS", 1_500)
+    visitas = {"n": 0}
+
+    def atender(rota):
+        visitas["n"] += 1
+        corpo = "<p>e-mail</p><p>senha</p><button>entrar</button>" if visitas["n"] == 1 else LOGIN_OK
+        rota.fulfill(status=200, content_type="text/html", body=corpo)
+
+    pagina.route("https://www.credlineitau.com.br/**", atender)
+
+    entrar(pagina, "loja@banco", "segredo")
+
+    assert pagina.get_by_role("button", name="Novo Simulador PF").is_visible()
+    assert visitas["n"] >= 2
+
+

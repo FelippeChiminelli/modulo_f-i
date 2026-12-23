@@ -7,8 +7,7 @@ pede o código em vez de abrir o portal. As outras entram direto.
 import re
 import time
 
-from playwright.sync_api import Error as ErroPlaywright
-from playwright.sync_api import Page
+from playwright.sync_api import Error as ErroPlaywright, Page
 from app.robos import orientacao as o
 from app.robos.itau import login_formulario as formulario
 from app.robos.itau import seletores as s
@@ -63,14 +62,14 @@ def _abrir_portal(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCod
     if _esperar_simulador(pagina, espera_ms=4_000):
         return
 
-    try:
-        autenticar(pagina, usuario, senha, pedir_codigo)
+    if _tentar_login(pagina, usuario, senha, pedir_codigo):
         return
-    except (CadastroLoja, CredencialInvalida):
-        raise
-    except ErroRobo:
+    # Tela sem estilo ou login vazio: recarrega o formulário uma vez antes de desistir.
+    try:
+        pagina.goto(s.URL_ENTRADA)
+    except ErroPlaywright:
         pass
-    if _esperar_simulador(pagina, espera_ms=1_000):
+    if _tentar_login(pagina, usuario, senha, pedir_codigo):
         return
     try:
         pagina.goto(s.URL_INICIO)
@@ -78,6 +77,16 @@ def _abrir_portal(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCod
         raise _recusa_login(pagina) from erro
     if not _esperar_simulador(pagina, espera_ms=15_000):
         raise _recusa_login(pagina)
+
+
+def _tentar_login(pagina: Page, usuario: str, senha: str, pedir_codigo: PedirCodigo | None) -> bool:
+    try:
+        autenticar(pagina, usuario, senha, pedir_codigo)
+        return True
+    except (CadastroLoja, CredencialInvalida):
+        raise
+    except ErroRobo:
+        return _esperar_simulador(pagina, espera_ms=1_000)
 
 
 def _esperar_entrada(pagina: Page, pedir_codigo: PedirCodigo | None, espera_ms: int = ESPERA_LOGIN_MS) -> bool:

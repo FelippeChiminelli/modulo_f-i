@@ -15,6 +15,13 @@ SENHA = "input[name=password]"
 BOTAO_ENTRAR = "Faça seu login"
 ERRO_LOGIN = "#input-error, [id*=error], [class*=alert], [role=alert]"
 BLOQUEIO = re.compile(r"you have been blocked|unable to access", re.IGNORECASE)
+# Desafio ou recusa da Cloudflare em português, na abertura ou depois do login.
+DESAFIO_HUMANO = re.compile(
+    r"n[aã]o foi poss[ií]vel confirmar que voc[eê] [eé] humano|"
+    r"confirme que [eé] humano|"
+    r"executando verifica[cç][aã]o de seguran[cç]a",
+    re.IGNORECASE,
+)
 
 BOTAO_NOVA = "Iniciar nova proposta"
 CPF = "input[name=document]"

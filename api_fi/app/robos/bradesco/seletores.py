@@ -34,8 +34,10 @@ ENTRADA = "[formcontrolname=valorDeEntrada]"
 CAIXAS = "mat-checkbox"
 # Autorização de consulta ao SCR e ciência da consulta de dados: sem elas o Avançar não libera.
 CONSENTIMENTOS = re.compile(r"autoriza|ciente", re.IGNORECASE)
-DIALOGO = "mat-dialog-container"
+DIALOGO = "mat-dialog-container, [role=dialog]"
 OPCAO_VERSAO = "mat-radio-button"
+OPCAO_VERSAO_SIMPLES = "label:has(input[type='radio'])"
+PEDIDO_VERSAO = re.compile(r"diferentes versões", re.IGNORECASE)
 BOTAO_CONFIRMAR = "Confirmar"
 ERROS_CAMPO = "mat-error"
 
