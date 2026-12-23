@@ -2,6 +2,7 @@
 
 import re
 import time
+import unicodedata
 from typing import Any
 
 from playwright.sync_api import Error as ErroPlaywright
@@ -63,7 +64,7 @@ def _ligar_pre_analise(pagina: Page) -> None:
 
 
 def _preencher_cliente(pagina: Page, pedido: PedidoSimulacao) -> None:
-    _digitar_livre(_campo(pagina, s.NOME), pedido.nome or "", "Nome")
+    _digitar_livre(_campo(pagina, s.NOME), _sem_acento(pedido.nome or ""), "Nome")
     _digitar_livre(_campo(pagina, s.EMAIL), pedido.email or "", "E-mail")
     digitar_texto(_campo(pagina, s.CPF), pedido.cpf, "CPF")
     digitar_texto(_campo(pagina, s.NASCIMENTO), digitos_nascimento(pedido.data_nascimento or ""), "Data de nascimento")
@@ -88,8 +89,14 @@ def _campo(pagina: Page, seletor: str):
         return campo
 
 
+def _sem_acento(texto: str) -> str:
+    """O Carbank descarta ç, ã e outras letras acentuadas; a letra base permanece."""
+    base = unicodedata.normalize("NFKD", texto or "")
+    return "".join(caractere for caractere in base if not unicodedata.combining(caractere))
+
+
 def _digitar_livre(campo, texto: str, nome: str) -> None:
-    """Nome e e-mail podem ter acento. Cada tecla espera o campo mudar; senão o servidor perde uma."""
+    """Cada tecla espera o campo mudar; senão o servidor perde uma. O nome já vai sem acento."""
     esperado = " ".join(texto.split())
     for _ in range(2):
         limpar_campo(campo, forcar_clique=True)
