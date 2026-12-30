@@ -118,14 +118,56 @@ def _clicar_entrar(pagina: Page, espera_ms: int = ESPERA_ENTRAR_MS) -> None:
     entrar.click()
 
 
+def _pagina_branca(pagina: Page) -> bool:
+    try:
+        texto = pagina.evaluate("document.body ? document.body.innerText : ''")
+    except ErroPlaywright:
+        return True
+    return not str(texto or "").strip()
+
+
+def _esperar_entrar(pagina: Page, espera_ms: int, espera_branco_s: float) -> bool:
+    """True quando o Entrar aparece. False quando a página ficou branca o bastante para recarregar."""
+    botao = pagina.get_by_role("button", name=s.BOTAO_ENTRAR)
+    limite = time.monotonic() + espera_ms / 1000
+    branco_desde = None
+    while time.monotonic() < limite:
+        try:
+            if botao.is_visible():
+                return True
+        except ErroPlaywright:
+            pass
+        if _pagina_branca(pagina):
+            branco_desde = branco_desde or time.monotonic()
+            if time.monotonic() - branco_desde >= espera_branco_s:
+                return False
+        else:
+            branco_desde = None
+        pagina.wait_for_timeout(200)
+    try:
+        return botao.is_visible()
+    except ErroPlaywright:
+        return False
+
+
+def _abrir_login(pagina: Page, espera_ms: int = ESPERA_ABERTURA_MS, espera_branco_s: float = 8) -> None:
+    try:
+        pagina.goto(s.URL_LOGIN, wait_until="commit", timeout=espera_ms)
+        if _esperar_entrar(pagina, espera_ms, espera_branco_s):
+            return
+        pagina.reload(wait_until="commit", timeout=espera_ms)
+        if _esperar_entrar(pagina, espera_ms, espera_branco_s):
+            return
+        pagina.get_by_role("button", name=s.BOTAO_ENTRAR).wait_for(timeout=1_000)
+    except ErroPlaywright as erro:
+        raise PortalIndisponivel(f"Portal do Bradesco não abriu: {erro.message.splitlines()[0]}") from erro
+    raise PortalIndisponivel("Portal do Bradesco não abriu: a tela de login ficou em branco.")
+
+
 def _entrar(pagina: Page, usuario: str, senha: str) -> str | None:
     """Devolve o aviso de senha para vencer, quando o Bradesco mostra."""
     cpf = cpf_do_parceiro(usuario)
-    try:
-        pagina.goto(s.URL_LOGIN, wait_until="commit", timeout=ESPERA_ABERTURA_MS)
-        pagina.get_by_role("button", name=s.BOTAO_ENTRAR).wait_for(timeout=ESPERA_ABERTURA_MS)
-    except ErroPlaywright as erro:
-        raise PortalIndisponivel(f"Portal do Bradesco não abriu: {erro.message.splitlines()[0]}") from erro
+    _abrir_login(pagina)
     # Digitado tecla a tecla: o reCAPTCHA pontua o comportamento na página.
     pagina.wait_for_timeout(2_000)
     for seletor, texto in ((s.USUARIO, cpf), (s.SENHA, senha)):
